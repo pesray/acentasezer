@@ -130,6 +130,27 @@ $sitePhone = getSetting('contact_phone', '');
 $siteEmail = getSetting('contact_email', '');
 $siteWeb   = getSetting('site_url', '');
 
+// Voucher logosu: Site Ayarları'nda yüklü logo dosyası sunucuda gerçekten varsa o; yoksa sitenin açık zemin logosu
+// (Anasayfa & Tema > açık zemin logosu), o da boşsa assets/img/sunline-logo-512.png (repoda, deploy'da silinmez).
+// Eski site_logo dosyası uploads ile birlikte kaybolmuştu → voucher'da kırık resim çıkıyordu.
+$voucherLogo = '';
+if ($siteLogo && is_file(UPLOADS_PATH . ltrim($siteLogo, '/'))) {
+    $voucherLogo = UPLOADS_URL . ltrim($siteLogo, '/');
+}
+if ($voucherLogo === '') {
+    try {
+        $vGlobal = $db->query("SELECT settings FROM sections WHERE section_type = 'sun_global' ORDER BY id LIMIT 1")->fetchColumn();
+        $vGlobal = $vGlobal ? json_decode((string)$vGlobal, true) : null;
+        $vLogoAyar = is_array($vGlobal) ? trim((string)($vGlobal['logo_light'] ?? '')) : '';
+        if ($vLogoAyar !== '') $voucherLogo = getMediaUrl($vLogoAyar);
+    } catch (Throwable $e) {
+        $voucherLogo = '';
+    }
+}
+if ($voucherLogo === '' && is_file(ROOT_PATH . 'assets/img/sunline-logo-512.png')) {
+    $voucherLogo = SITE_URL . '/assets/img/sunline-logo-512.png';
+}
+
 // WhatsApp numarası: başındaki + ve boşlukları temizle
 $waNumber = preg_replace('/[^0-9]/', '', $sitePhone);
 
@@ -536,8 +557,8 @@ function voucherLangUrl($l, $outId, $retId) {
     <!-- Header -->
     <div class="v-header">
         <div class="v-logo">
-            <?php if ($siteLogo): ?>
-            <img src="<?= e(UPLOADS_URL . ltrim($siteLogo, '/')) ?>" alt="<?= e($siteName) ?>">
+            <?php if ($voucherLogo): ?>
+            <img src="<?= e($voucherLogo) ?>" alt="<?= e($siteName) ?>">
             <?php else: ?>
             <div class="site-name"><?= e($siteName) ?></div>
             <?php endif; ?>
