@@ -12,7 +12,7 @@
  */
 
 // Not: Bu dosya her zaman require_once ile yüklenmelidir.
-if (!defined('SL_ASSET_VER')) define('SL_ASSET_VER', '1.2.9');
+if (!defined('SL_ASSET_VER')) define('SL_ASSET_VER', '1.2.10');
 
 require_once __DIR__ . '/defaults.php';
 require_once __DIR__ . '/reviews.php';
@@ -1193,6 +1193,55 @@ function sl_blog_posts($limit = 6) {
         }
     } catch (Exception $e) {}
     return $out;
+}
+
+/**
+ * Transfer sayfası için ilgili rehberler: bu bölgenin sayfasına bağlantı veren yayındaki blog yazıları
+ * (aynı dilde). Çok bağlantı verenler önce, sonra yeniler. Blog → bölge bağlantısı zaten var;
+ * bu liste ters yönü (bölge → blog) kurar, içerik elle girilmez.
+ */
+function sl_dest_guides($d, $limit = 4) {
+    $path = (string)parse_url((string)($d['url'] ?? ''), PHP_URL_PATH);
+    if ($path === '' || $path === '/') return [];
+    $lang = sl_lang();
+    $defLang = sl_default_lang_code();
+    $like = '%' . addcslashes($path, '%_\\') . '%';
+    $out = [];
+    try {
+        $st = getDB()->prepare("
+            SELECT bp.id, bp.title, bp.slug, bp.content, bp.published_at, bp.created_at,
+                   bpt.id AS t_id, bpt.title AS t_title, bpt.slug AS t_slug, bpt.content AS t_content
+            FROM blog_posts bp
+            LEFT JOIN blog_post_translations bpt ON bpt.post_id = bp.id AND bpt.language_code = ?
+            WHERE bp.status = 'published' AND (bpt.content LIKE ? OR bp.content LIKE ?)
+        ");
+        $st->execute([$lang, $like, $like]);
+        $blogSlug = getPageSlugByKey('blog', $lang);
+        foreach ($st->fetchAll() as $r) {
+            $hasT = !empty($r['t_id']) && trim((string)$r['t_title']) !== '';
+            if (!$hasT && $lang !== $defLang) continue; // çevirisi olmayan yazıyı başka dilde gösterme
+            $n = substr_count((string)($hasT ? $r['t_content'] : $r['content']), $path);
+            if ($n < 1) continue;
+            $slug = $hasT && trim((string)$r['t_slug']) !== '' ? $r['t_slug'] : $r['slug'];
+            $title = $hasT ? $r['t_title'] : $r['title'];
+            $place = trim((string)($d['place'] ?? ''));
+            $out[] = [
+                'title' => $title,
+                'url' => langUrl($blogSlug . '/' . $slug, $lang),
+                'own' => ($place !== '' && mb_stripos($title, $place) !== false) ? 1 : 0, // başlığında bölge adı geçen
+                'n' => $n,
+                'date' => (string)($r['published_at'] ?: $r['created_at']),
+            ];
+        }
+    } catch (Exception $e) {
+        return [];
+    }
+    usort($out, function ($a, $b) {
+        if ($a['own'] !== $b['own']) return $b['own'] <=> $a['own'];
+        if ($a['n'] !== $b['n']) return $b['n'] <=> $a['n'];
+        return strcmp($b['date'], $a['date']);
+    });
+    return array_slice($out, 0, max(1, (int)$limit));
 }
 
 /* ------------------------------------------------------------------ */

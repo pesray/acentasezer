@@ -74,6 +74,7 @@ try {
     if ($t) $listTitle = $t;
 } catch (Exception $e) {}
 $listUrl = sl_page_url('destinations');
+$guides = sl_dest_guides($d); // bu bölgeye bağlantı veren blog rehberleri
 
 // <head>
 $seoTitle = $seo['title'];
@@ -220,6 +221,12 @@ require_once INCLUDES_PATH . 'header.php';
         </ol>
         <?php if ($d['from'] !== '' && $d['to'] !== ''): ?>
         <div class="chip-links"><a href="<?= e($d['url']) ?>#fiyatlar" data-book="<?= (int)$d['id'] ?>"><i class="bi bi-geo-alt me-1"></i><?= e($d['from'] . ' → ' . $d['to']) ?></a></div>
+        <?php endif; ?>
+        <?php if ($guides): ?>
+        <h3 class="sub-t"><?= sl_e('dest_guides_t') ?></h3>
+        <ul class="guides">
+          <?php foreach ($guides as $gd): ?><li><a href="<?= e($gd['url']) ?>"><i class="bi bi-journal-text" aria-hidden="true"></i><span><?= e($gd['title']) ?></span></a></li><?php endforeach; ?>
+        </ul>
         <?php endif; ?>
       </div>
       <div class="col-lg-4">
