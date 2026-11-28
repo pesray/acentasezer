@@ -6,6 +6,7 @@
 $pageTitle = 'Slider Yönetimi';
 require_once __DIR__ . '/includes/auth.php';
 csrfProtect(); // form gönderimi + silme bağlantısı güvenlik anahtarı ister (CSRF)
+ob_start(); // üst kısım tampona alınır: kaydet/sil sonrası yönlendirme ve "eklendi/silindi" mesajı canlıda da çalışsın
 require_once __DIR__ . '/includes/header.php';
 
 $db = getDB();
