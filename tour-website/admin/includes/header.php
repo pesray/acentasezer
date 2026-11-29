@@ -51,6 +51,13 @@ $panelTemaVer = is_file($panelTemaCss) ? filemtime($panelTemaCss) : 1;
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="csrf-token" content="<?= generateCSRFToken() ?>">
     <meta name="theme-color" content="#0f1b2d">
+    <!-- Uygulama olarak kurulum (bilgisayarda pencere, telefonda ana ekran simgesi); panelin çalışması aynı -->
+    <link rel="manifest" href="<?= ADMIN_URL ?>/manifest.webmanifest">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="Sunline Panel">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black">
+    <link rel="apple-touch-icon" sizes="180x180" href="<?= SITE_URL ?>/apple-touch-icon.png">
     <title><?= isset($pageTitle) ? e($pageTitle) . ' — ' : '' ?><?= e($siteName) ?> Yönetim Paneli</title>
     <script>
         window.ADMIN_URL = '<?= ADMIN_URL ?>';
