@@ -24,21 +24,23 @@ $panelAylar  = ['', 'Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Tem
 $panelGunler = ['Pazar', 'Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi'];
 $panelTarih  = date('j') . ' ' . $panelAylar[(int)date('n')] . ' ' . date('Y') . ', ' . $panelGunler[(int)date('w')];
 
-// Sol üst logo: sitenin koyu zemin logosu (Anasayfa & Tema > koyu zemin logosu; boşsa assets/img/sunline-logo-dark.webp,
-// sitenin kendi başlığındakiyle aynı dosya). Eski "site_logo" (uploads) dosyası canlıda yok → panelde kırık görünüyordu.
+// Sol üst logo: sitenin AÇIK zemin (renkli) logosu, beyaz zeminde — sitenin başlığındaki gibi
+// (Anasayfa & Tema > açık zemin logosu; boşsa assets/img/sunline-logo.webp). Menü daraltılınca sitenin kare simgesi.
+// Eski "site_logo" (uploads) dosyası canlıda yok → kullanılmıyor.
 $panelLogo = '';
 try {
     $panelGlobal = getDB()->query("SELECT settings FROM sections WHERE section_type = 'sun_global' ORDER BY id LIMIT 1")->fetchColumn();
     $panelGlobal = $panelGlobal ? json_decode((string)$panelGlobal, true) : null;
-    $panelLogoAyar = is_array($panelGlobal) ? trim((string)($panelGlobal['logo_dark'] ?? '')) : '';
+    $panelLogoAyar = is_array($panelGlobal) ? trim((string)($panelGlobal['logo_light'] ?? '')) : '';
     if ($panelLogoAyar !== '' && function_exists('getMediaUrl')) $panelLogo = getMediaUrl($panelLogoAyar);
 } catch (Throwable $e) {
     $panelLogo = '';
 }
 if ($panelLogo === '') {
-    $panelLogoDosya = ROOT_PATH . 'assets/img/sunline-logo-dark.webp';
-    $panelLogo = ASSETS_URL . 'img/sunline-logo-dark.webp?v=' . (is_file($panelLogoDosya) ? filemtime($panelLogoDosya) : 1);
+    $panelLogoDosya = ROOT_PATH . 'assets/img/sunline-logo.webp';
+    $panelLogo = ASSETS_URL . 'img/sunline-logo.webp?v=' . (is_file($panelLogoDosya) ? filemtime($panelLogoDosya) : 1);
 }
+$panelIkon = SITE_URL . '/android-chrome-192x192.png';
 
 // Panel teması (Kurumsal Lacivert) — yalnız görünüm; sürüm = dosya tarihi (tarayıcı önbelleği eski CSS'i tutmasın)
 $panelTemaCss = __DIR__ . '/../assets/css/panel-tema.css';
@@ -783,6 +785,7 @@ $panelTemaVer = is_file($panelTemaCss) ? filemtime($panelTemaCss) : 1;
 <nav class="sidebar" id="mainSidebar">
     <a href="<?= ADMIN_URL ?>" class="sidebar-brand sidebar-brand--logo" title="<?= e($siteName) ?> — Yönetim Paneli">
         <img class="sidebar-brand-img" src="<?= e($panelLogo) ?>" alt="<?= e($siteName) ?>" width="128" height="52">
+        <img class="sidebar-brand-ikon" src="<?= e($panelIkon) ?>" alt="" width="46" height="46" aria-hidden="true">
         <span class="sidebar-brand-text">
             <small>Yönetim<br>Paneli</small>
         </span>

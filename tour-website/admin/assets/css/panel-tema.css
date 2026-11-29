@@ -97,22 +97,25 @@ body.tema-lacivert { background-color: var(--tl-bg); }
 
 /* ---------- Sol menü (lacivert) ---------- */
 .tema-lacivert .sidebar { background: var(--tl-nav); border-right-color: var(--tl-nav-line); }
-.tema-lacivert .sidebar-brand { color: #fff; border-bottom-color: var(--tl-nav-line); }
-.tema-lacivert .sidebar-brand:hover { color: #fff; }
-.tema-lacivert .sidebar-brand-text small { color: var(--tl-nav-head); }
-/* Sol üst logo: sitenin koyu zemin logosu (beyaz yazı + turuncu güneş), yanında "Yönetim Paneli" */
+/* Sol üst logo: sitedeki gibi BEYAZ zemin + renkli logo (koyu zemin logosu lacivertte seçilmiyordu),
+   yanında "Yönetim Paneli". Açık/koyu temada aynı (logo hep beyaz zeminde okunur). */
+.tema-lacivert .sidebar-brand { color: #0f1b2d; background: #fff; border-bottom-color: #e2e8f0; }
+.tema-lacivert .sidebar-brand:hover { color: #0f1b2d; }
+.tema-lacivert .sidebar-brand-text small { color: #64748b; }
 .tema-lacivert .sidebar-brand--logo { gap: .7rem; padding: 0 1rem; }
-.tema-lacivert .sidebar-brand-img { display: block; flex-shrink: 0; height: 54px; width: auto; max-width: 150px; object-fit: contain; }
+.tema-lacivert .sidebar-brand-img { display: block; flex-shrink: 0; height: 52px; width: auto; max-width: 150px; object-fit: contain; }
+.tema-lacivert .sidebar-brand-ikon { display: none; }
 .tema-lacivert .sidebar-brand--logo .sidebar-brand-text small {
-    margin-top: 0; padding-left: .7rem; border-left: 1px solid var(--tl-nav-line);
+    margin-top: 0; padding-left: .7rem; border-left: 1px solid #e2e8f0;
     font-size: .62rem; line-height: 1.3; letter-spacing: .9px;
 }
 @media (max-width: 575.98px) {
     .tema-lacivert .sidebar-brand-img { height: 44px; }
 }
-/* Menü daraltılınca (masaüstü, 76 px): logonun yalnız güneş + araç kısmı */
+/* Menü daraltılınca (masaüstü, 76 px): sitenin kare simgesi (güneş + uçak + araç, beyaz zemin) */
 @media (min-width: 992px) {
-    .tema-lacivert .sidebar.collapsed .sidebar-brand-img { width: 48px; height: 48px; object-fit: cover; object-position: 0 50%; }
+    .tema-lacivert .sidebar.collapsed .sidebar-brand-img { display: none; }
+    .tema-lacivert .sidebar.collapsed .sidebar-brand-ikon { display: block; flex-shrink: 0; width: 46px; height: 46px; object-fit: contain; }
 }
 .tema-lacivert .nav-section { color: var(--tl-nav-head); }
 .tema-lacivert .sidebar-nav .nav-link { color: var(--tl-nav-text); }

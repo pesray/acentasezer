@@ -2537,6 +2537,36 @@ document.addEventListener('input', function(e) {
     }
 });
 
+// ─── Müşteri ve yolcu adları otomatik BÜYÜK HARF ──────────────────────────────
+// Yazarken, yapıştırınca ve kaydederken (Yeni / Düzenle / Ara Transfer). "i" → "I" (yabancı isimler);
+// elle yazılan Türkçe "İ" korunur. Yakalama aşamasında çalışır → "Müşteri adı → 1. yolcu" kopyası da büyük gider.
+// Telefon klavyesi kelimeyi bitirince (compositionend) çevrilir; yazarken araya girilmez.
+(function () {
+    var SEC = 'input[name="customer_name"], input[name="passenger_adult_name[]"], input[name="passenger_child_name[]"]';
+    function buyut(el) {
+        var v = el.value, u = v.toUpperCase();
+        if (u === v) return false;
+        var bas = el.selectionStart, son = el.selectionEnd, fark = u.length - v.length;
+        el.value = u;
+        if (document.activeElement === el && bas !== null) {
+            try { el.setSelectionRange(bas + fark, son + fark); } catch (err) {}
+        }
+        return true;
+    }
+    document.addEventListener('input', function (e) {
+        var t = e.target;
+        if (t && t.matches && t.matches(SEC) && !e.isComposing) buyut(t);
+    }, true);
+    document.addEventListener('compositionend', function (e) {
+        var t = e.target;
+        if (t && t.matches && t.matches(SEC) && buyut(t)) t.dispatchEvent(new Event('input', { bubbles: true }));
+    }, true);
+    document.addEventListener('submit', function (e) {
+        var f = e.target;
+        if (f && f.querySelectorAll) f.querySelectorAll(SEC).forEach(buyut);
+    }, true);
+})();
+
 // ─── Arrival toggle ────────────────────────────────────────────────────────────
 document.getElementById('add-has-outbound').addEventListener('change', function() {
     document.getElementById('outbound-section').style.display = this.checked ? 'block' : 'none';
