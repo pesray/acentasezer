@@ -12,7 +12,7 @@
  */
 
 // Not: Bu dosya her zaman require_once ile yüklenmelidir.
-if (!defined('SL_ASSET_VER')) define('SL_ASSET_VER', '1.2.10');
+if (!defined('SL_ASSET_VER')) define('SL_ASSET_VER', '1.2.14');
 
 require_once __DIR__ . '/defaults.php';
 require_once __DIR__ . '/reviews.php';
@@ -495,6 +495,11 @@ function sl_link($u) {
     if ($u === '' || $u === '{home}' || $u === '/') return langUrl('');
     if (preg_match('#^(https?:|mailto:|tel:|//|whatsapp:)#i', $u)) return $u;
     if ($u[0] === '#') return (sl_is_home() ? '' : langUrl('')) . $u;
+    if ($u === '{whatsapp}') {
+        // WhatsApp'tan rezervasyon sorgu: hazır mesajla açılır (numara yoksa iletişim sayfası)
+        $wa = sl_wa_link(sl_t('wa_check'));
+        return $wa !== '' ? $wa : sl_page_url('contact');
+    }
     if (preg_match('/^\{(transfers|destinations|blog|contact|faq|tours|gallery)\}(#[\w-]+)?$/', $u, $m)) {
         $key = $m[1] === 'transfers' ? 'destinations' : $m[1];
         return sl_page_url($key) . ($m[2] ?? '');

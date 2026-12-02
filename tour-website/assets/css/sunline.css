@@ -215,6 +215,16 @@ a{color:var(--acc-t,var(--accent));text-decoration:none}a:hover{color:var(--acc-
 .prose blockquote{border-left:3px solid var(--accent);padding:.4rem 0 .4rem 1rem;color:var(--muted);margin:1.2rem 0}
 .prose table{width:100%;border-collapse:collapse;margin:1rem 0}
 .prose th,.prose td{border:1px solid var(--line);padding:.55rem .7rem}
+/* blog tabloları telefonda ekrana sığsın, son sütun kesik kalmasın (Sezer, 2026-12-02):
+   küçük yazı + dar hücre + dile göre heceleme; yine sığmayan olursa blog-detail.php'deki yana kaydırma devrede */
+@media(max-width:767.98px){
+  .sl-post .prose table{font-size:.8rem;line-height:1.4}
+  .sl-post .prose th,.sl-post .prose td{padding:.4rem;overflow-wrap:break-word;-webkit-hyphens:auto;hyphens:auto;vertical-align:top}
+}
+@media(max-width:374.98px){
+  .sl-post .prose table{font-size:.76rem;line-height:1.35}
+  .sl-post .prose th,.sl-post .prose td{padding:.35rem .3rem}
+}
 .lead-in{font-size:1.12rem;color:var(--muted);line-height:1.7}
 .cta-band{background:linear-gradient(135deg,var(--card),var(--card2));border:1px solid color-mix(in oklab,var(--accent) 35%,transparent);border-radius:20px;padding:32px;display:flex;gap:20px;align-items:center;justify-content:space-between;flex-wrap:wrap;color:var(--ctext);box-shadow:0 20px 60px rgba(0,0,0,.25)}
 .cta-band h2{font-family:var(--ff-d);font-weight:700;font-size:clamp(1.4rem,3vw,2rem);margin:0 0 .3rem}
@@ -276,6 +286,14 @@ a{color:var(--acc-t,var(--accent));text-decoration:none}a:hover{color:var(--acc-
 .seg input{display:none}
 .seg label{margin:0;padding:8px 14px;border-radius:9px;font-size:.85rem;font-weight:700;color:var(--cmuted);cursor:pointer}
 .seg input:checked+label{background:var(--accent);color:#111}
+/* sihirbaz 1. adım: transfer tipi + yön üstte, büyük ve tam genişlik (Sezer, 2026-12-02) */
+.wz .trip{gap:12px}
+.wz .trip label{padding:16px 18px;font-size:1rem}
+.wz .trip b{font-size:1.75rem;margin-top:2px}
+.wz .seg{display:grid;grid-template-columns:1fr 1fr;width:100%;margin-top:12px;padding:5px;border-radius:14px}
+.wz .seg label{display:flex;align-items:center;justify-content:center;text-align:center;padding:14px 12px;font-size:1rem;border-radius:10px;line-height:1.25}
+.wz .seg label i{font-size:1.1rem}
+@media(max-width:575.98px){.wz .seg label{font-size:.9rem;padding:12px 8px}.wz .trip label{padding:14px}.wz .trip b{font-size:1.5rem}}
 .vh-list{display:grid;gap:10px;margin-top:6px}
 .vh{display:grid;grid-template-columns:110px 1fr auto;gap:14px;align-items:center;border:1px solid var(--cline);border-radius:16px;padding:10px 14px 10px 10px;cursor:pointer;transition:border-color .2s,background .2s;color:var(--ctext);background:color-mix(in oklab,var(--ctext) 2%,transparent);text-align:left;width:100%}
 .vh:hover{border-color:color-mix(in oklab,var(--accent) 55%,transparent)}

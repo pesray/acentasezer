@@ -298,10 +298,11 @@
   }
   window.slOpenBooking = openBooking;
 
-  // Adım sırası: 1 Transfer · 2 Yolcular · 3 Araç · 4 Onay
-  // (çeviri anahtarları anlamına göre: step2 = Transfer, step3 = Yolcular, step1 = Araç, step4 = Onay)
+  // Adım sırası: 1 Yolcular · 2 Araç · 3 Transfer (uçuş/otel + iletişim) · 4 Onay
+  // Misafir önce yolcu sayısını seçer, sonra o sayıya göre araç fiyatlarını görür (Sezer, 2026-12-02)
+  // (çeviri anahtarları anlamına göre: step3 = Yolcular, step1 = Araç, step2 = Transfer, step4 = Onay)
   function stepsHtml() {
-    var keys = ['step2', 'step3', 'step1', 'step4'];
+    var keys = ['step3', 'step1', 'step2', 'step4'];
     var h = '<ol class="wz-steps" aria-label="steps">';
     for (var i = 1; i <= 4; i++) h += '<li data-s="' + i + '"><span>' + i + '</span>' + esc(T(keys[i - 1])) + '</li>';
     return h + '</ol>';
@@ -349,7 +350,7 @@
     var today = SL.today || '';
     var place = esc(d.n), ap = esc(T('airport_short'));
 
-    // 1. adım: transfer tipi + yön (en üstte) ve uçuş/otel bilgileri
+    // 1. adım (en üstte): transfer tipi + yön
     var tripHtml = '<div class="wz-h">' + esc(T('trip')) + '</div>' +
       '<div class="trip">' +
       '<input type="radio" name="tt" id="tt1" value="rt"><label for="tt1">' + esc(T('rt')) + '<b id="ttRt"></b><small id="ttRtO"></small></label>' +
@@ -360,8 +361,8 @@
       '<input type="radio" name="dir" id="dr2" value="dep"><label for="dr2"><i class="bi bi-building me-1"></i>' + esc(T('dir_dep')) + '</label>' +
       '</div>';
 
-    // 3. adım: yolcu sayısına göre araç seçimi
-    var p3 = '<div class="wz-pane" data-p="3">' +
+    // 2. adım: yolcu sayısına göre araç seçimi (fiyatlar)
+    var p2 = '<div class="wz-pane" data-p="2">' +
       '<div class="wz-h">' + esc(T('choose_vehicle')) + '</div>' +
       '<div class="vh-info" id="vhInfo"></div>' +
       '<div class="vh-list" id="vhList">' + ids.map(vehicleHtml).join('') + '</div>' +
@@ -380,17 +381,22 @@
       field('dPick', T('pickup_time'), '<input class="form-control" type="time" id="dPick">', 'col-12 col-sm-6 col-lg-4', false, T('pickup_hint')) +
       field('dHotel', T('hotel'), '<input class="form-control" id="dHotel" placeholder="' + esc(T('hotel_ph')) + '" data-req="1" maxlength="250">', 'col-12 col-lg-8', true) +
       '</div></div>';
-    var p1 = '<div class="wz-pane" data-p="1">' + tripHtml + '<div class="mt-4">' + legA + legD + '</div></div>';
-
     var stepper = function (key, label, sub) {
       return '<div class="stp" data-k="' + key + '"><span>' + esc(label) + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</span>' +
         '<span class="stp-c"><button type="button" data-op="-" aria-label="-">−</button><output aria-live="polite">0</output><button type="button" data-op="+" aria-label="+">+</button></span></div>';
     };
-    // 2. adım: yolcu sayıları, iletişim, yolcu isimleri
-    var p2 = '<div class="wz-pane" data-p="2">' +
-      '<div class="wz-h">' + esc(T('passengers')) + '</div>' +
+    // 1. adım: üstte transfer tipi + yön, altında yolcu sayıları (kartlardaki fiyat yolcu sayısına göre değişir)
+    // (Sezer, 2026-12-02: yön seçimi yukarıda ve büyük, yolcular aşağıda)
+    var p1 = '<div class="wz-pane" data-p="1">' +
+      tripHtml +
+      '<div class="wz-h mt-4">' + esc(T('passengers')) + '</div>' +
       '<div class="stp-row">' + stepper('a', T('adults')) + stepper('c', T('children')) + stepper('s', T('child_seat')) + stepper('b', T('booster')) + '</div>' +
       '<div class="seat-note" id="seatNote" hidden></div>' +
+      '</div>';
+
+    // 3. adım: uçuş/otel bilgileri, iletişim, yolcu isimleri
+    var p3 = '<div class="wz-pane" data-p="3">' +
+      '<div>' + legA + legD + '</div>' +
       '<div class="wz-h mt-4">' + esc(T('contact_title')) + '</div>' +
       '<div class="row g-3">' +
       field('wName', T('name'), '<input class="form-control" id="wName" autocomplete="name" data-req="1" maxlength="120">', 'col-12 col-md-6', true) +
@@ -403,15 +409,25 @@
       '</div>';
 
     var termsText = SL.terms && SL.terms.text ? esc(SL.terms.text) : '';
-    var p4 = '<div class="wz-pane" data-p="4">' +
+    // Sözleşme onay cümlesi: başlık cümlenin içinde geçiyorsa o kısım bağlantı olur
+    // ("[Rezervasyon koşulları]nı okudum…", "…accept the [booking terms]."); geçmiyorsa bağlantı sona eklenir
+    var termsLabel = (function () {
+      var chk = String((SL.terms && SL.terms.check) || ''), ttl = String((SL.terms && SL.terms.title) || '').trim();
+      if (!termsText || !ttl) return esc(chk);
+      var lc = function (s) { try { return s.toLocaleLowerCase(SL.lang === 'tr' ? 'tr-TR' : undefined); } catch (e) { return s.toLowerCase(); } };
+      var a = lc(chk), b = lc(ttl);
+      var i = (a.length === chk.length && b.length === ttl.length) ? a.indexOf(b) : -1;
+      if (i < 0) return esc(chk) + ' <a href="#" id="wTermsLink">' + esc(ttl) + '</a>';
+      return esc(chk.slice(0, i)) + '<a href="#" id="wTermsLink">' + esc(chk.slice(i, i + ttl.length)) + '</a>' + esc(chk.slice(i + ttl.length));
+    })();
+    var p4 ='<div class="wz-pane" data-p="4">' +
       '<div class="wz-h">' + esc(T('summary')) + '</div>' +
       '<dl class="sum" id="sumBox"></dl>' +
       '<div class="pay" id="payBox"></div>' +
       (SL.alert ? '<div class="wz-alert"><i class="bi bi-info-circle-fill"></i><span>' + esc(SL.alert) + '</span></div>' : '') +
       '<div class="mt-3"><label class="d-block" for="wNotes">' + esc(T('notes')) + ' <small class="opacity-75">' + esc(T('optional')) + '</small></label>' +
       '<textarea class="form-control" id="wNotes" rows="2" maxlength="1000" placeholder="' + esc(T('notes_ph')) + '"></textarea></div>' +
-      '<div class="wz-terms"><input type="checkbox" id="wTerms"><label for="wTerms">' + esc((SL.terms && SL.terms.check) || '') +
-      (termsText ? ' <a href="#" id="wTermsLink">' + esc((SL.terms && SL.terms.title) || '') + '</a>' : '') + '</label></div>' +
+      '<div class="wz-terms"><input type="checkbox" id="wTerms"><label for="wTerms">' + termsLabel + '</label></div>' +
       (termsText ? '<div class="wz-termtext" id="wTermText" hidden>' + termsText + '</div>' : '') +
       '<div aria-hidden="true" style="position:absolute;left:-9999px;top:auto;width:1px;height:1px;overflow:hidden"><label for="wWeb">Website</label><input type="text" id="wWeb" tabindex="-1" autocomplete="off"></div>' +
       '</div>';
@@ -672,7 +688,16 @@
   function validate(step) {
     clearErr();
     $$('.is-invalid', $('#bmBody')).forEach(function (x) { x.classList.remove('is-invalid'); });
-    if (step === 1) {
+    // 1. adım: yolcu sayıları her zaman sınır içinde (clampPax) → kontrol gerekmez
+    if (step === 1) return true;
+    // 2. adım: araç
+    if (step === 2) {
+      if (!S.v) { showErr(T('err_vehicle')); return false; }
+      if (!fits(S.v)) { showErr(T('err_capacity')); return false; }
+      return true;
+    }
+    // 3. adım: uçuş/otel → iletişim → yolcu isimleri (ekrandaki sırayla)
+    if (step === 3) {
       var legs = [];
       if (!$('#legA').hidden) legs.push('#legA');
       if (!$('#legD').hidden) legs.push('#legD');
@@ -688,9 +713,6 @@
       if (!$('#legA').hidden && today && val('aDate') < today) { showErr(T('err_date'), $('#aDate')); return false; }
       if (!$('#legD').hidden && today && val('dDate') < today) { showErr(T('err_date'), $('#dDate')); return false; }
       if (S.trip === 'rt' && val('dDate') < val('aDate')) { showErr(T('err_order'), $('#dDate')); return false; }
-      return true;
-    }
-    if (step === 2) {
       var nm = $('#wName'), ph = $('#wPhone'), em = $('#wEmail');
       if (nm.value.trim().length < 2) { showErr(T('err_required'), nm); return false; }
       if (ph.value.replace(/\D/g, '').length < 7) { showErr(T('err_phone'), ph); return false; }
@@ -700,11 +722,6 @@
       for (var k = 0; k < ins.length; k++) {
         if (ins[k].value.trim().length < 2) { showErr(T('err_names'), ins[k]); return false; }
       }
-      return true;
-    }
-    if (step === 3) {
-      if (!S.v) { showErr(T('err_vehicle')); return false; }
-      if (!fits(S.v)) { showErr(T('err_capacity')); return false; }
       return true;
     }
     if (step === 4) {

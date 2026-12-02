@@ -195,7 +195,8 @@ $slFont .= '&display=swap';
         <button type="button" class="thm d-none d-lg-inline-flex" aria-label="<?= $currentLang === 'tr' ? 'Açık / koyu tema' : ($currentLang === 'de' ? 'Hell / dunkel' : ($currentLang === 'ru' ? 'Светлая / тёмная тема' : 'Light / dark theme')) ?>"><i class="bi bi-moon-stars i-moon"></i><i class="bi bi-sun i-sun"></i></button>
         <?php endif; ?>
         <?php if (trim((string)($slGlobal['cta_label'] ?? '')) !== ''): ?>
-        <a href="<?= e(sl_link($slGlobal['cta_url'] ?? '#bolgeler')) ?>" class="btn btn-cta btn-sm"><?= e($slGlobal['cta_label']) ?></a>
+        <?php $slCtaUrl = sl_link($slGlobal['cta_url'] ?? '#bolgeler'); /* WhatsApp ise yeni sekmede açılır, site kapanmaz */ ?>
+        <a href="<?= e($slCtaUrl) ?>" class="btn btn-cta btn-sm"<?= strpos($slCtaUrl, 'https://wa.me/') === 0 ? ' target="_blank" rel="noopener"' : '' ?>><?= e($slGlobal['cta_label']) ?></a>
         <?php endif; ?>
       </div>
     </div>
