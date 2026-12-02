@@ -97,13 +97,57 @@ if (!function_exists('sl_blog_sales')) {
     }
 }
 
+if (!function_exists('sl_blog_faq')) {
+    /** Çeviriler'de anahtar yoksa dile göre yedek metin */
+    function sl_blog_txt($key, $map, $lang) {
+        $t = sl_t($key);
+        return $t !== $key ? $t : ($map[$lang] ?? $map['en']);
+    }
+
+    /** "Kısaca" kutusu metni: özetin başındaki "Kısa cevap:" vb. ön eki kutu başlığıyla tekrar etmesin */
+    function sl_blog_quick($excerpt) {
+        $t = trim((string)$excerpt);
+        $t = preg_replace('/^(kısa cevap|kısaca|short answer|in short|kurz gesagt|kurze antwort|коротко|кратко|краткий ответ)\s*[:：]\s*/iu', '', $t);
+        return $t === '' ? '' : mb_strtoupper(mb_substr($t, 0, 1)) . mb_substr($t, 1);
+    }
+
+    /** HTML parçasını düz metne çevirir; tablo satırları "hücre – hücre; ", liste maddeleri "; " ile ayrılır */
+    function sl_blog_plain($h) {
+        $h = preg_replace('/<(script|style)[^>]*>.*?<\/\1>/isu', ' ', (string)$h);
+        $h = preg_replace(['/<\/t[dh]>/iu', '/<\/tr>/iu', '/<\/li>/iu', '/<br\s*\/?>|<\/p>|<\/h\d>/iu'], ["\x1F", "\x1E", "\x1E", ' '], $h);
+        $t = html_entity_decode(strip_tags($h), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        $t = preg_replace(['/[\s\x1F]*\x1E[\s\x1E]*/u', '/\s*\x1F\s*/u', '/\s+/u'], ['; ', ' – ', ' '], $t);
+        return trim(preg_replace('/(^[;\s]+|[;\s]+$)/u', '', $t));
+    }
+
+    /** Yazının soru biçimindeki ara başlıklarından (h2/h3, "?" ile biten) SSS listesi — FAQPage şeması için.
+     *  Cevap: başlıktan bir sonraki h2/h3'e kadarki metin, en çok ~900 karakter (cümle sonundan kesilir). */
+    function sl_blog_faq($html) {
+        $parts = preg_split('/(<h[23][^>]*>.*?<\/h[23]>)/isu', (string)$html, -1, PREG_SPLIT_DELIM_CAPTURE);
+        $out = [];
+        for ($i = 1, $n = count($parts); $i < $n; $i += 2) {
+            $q = sl_blog_plain($parts[$i]);
+            if (!preg_match('/[?？]$/u', $q)) continue;
+            $a = sl_blog_plain($parts[$i + 1] ?? '');
+            if (mb_strlen($a) < 20) continue;
+            if (mb_strlen($a) > 900) {
+                $cut = mb_substr($a, 0, 900);
+                $p = max((int)mb_strrpos($cut, '. '), (int)mb_strrpos($cut, '! '), (int)mb_strrpos($cut, '? '));
+                $a = $p > 300 ? mb_substr($cut, 0, $p + 1) : preg_replace('/\s+\S*$/u', '', $cut) . '…';
+            }
+            $out[] = ['q' => $q, 'a' => $a];
+        }
+        return $out;
+    }
+}
+
 $slug = $_GET['slug'] ?? '';
 $lang = sl_lang();
 $db = getDB();
 
 $stmt = $db->prepare("
     SELECT bp.*, bpt.title AS t_title, bpt.slug AS t_slug, bpt.content AS t_content, bpt.excerpt AS t_excerpt,
-           bpt.meta_title AS t_mt, bpt.meta_description AS t_md, bpt.id AS t_id,
+           bpt.meta_title AS t_mt, bpt.meta_description AS t_md, bpt.id AS t_id, bpt.updated_at AS t_upd,
            u.full_name AS author_name
     FROM blog_posts bp
     LEFT JOIN blog_post_translations bpt ON bp.id = bpt.post_id AND bpt.language_code = ?
@@ -134,7 +178,8 @@ if ($postSlug !== $slug) {
 }
 
 try {
-    $db->prepare("UPDATE blog_posts SET view_count = view_count + 1 WHERE id = ?")->execute([$post['id']]);
+    // updated_at = updated_at: okunma sayacı yazının "son güncelleme" tarihini (sitemap lastmod, dateModified) değiştirmesin
+    $db->prepare("UPDATE blog_posts SET view_count = view_count + 1, updated_at = updated_at WHERE id = ?")->execute([$post['id']]);
 } catch (Exception $e) {}
 
 $blogSec = sl_section('blog');
@@ -174,8 +219,21 @@ $extraCss = '<style>@media(max-width:767.98px){.sl-post .prose table{display:blo
     . '.bcta .bcta-foot a:not(.btn){color:var(--accent);font-weight:700}'
     . '.cta-band .bcta-pl{color:var(--accent);font-weight:800;font-size:1.15rem;margin-bottom:.3rem}'
     . '@media(max-width:575.98px){.bcta{padding:16px}.bcta-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.bcta-act{flex-basis:100%}}'
+    // "Kısaca" kutusu (yazının başı): kısa net cevap + güncelleme tarihi — okur ve yapay zekâ aramaları önce bunu görür
+    . '.qa-box{--accent:var(--acc-c,#FFD700);margin:0 0 2rem;padding:16px 20px;border-radius:16px;border:1px solid color-mix(in oklab,var(--accent) 35%,transparent);border-left:4px solid var(--accent);background:color-mix(in oklab,var(--accent) 7%,transparent)}'
+    . '.qa-h{display:flex;align-items:center;gap:.45rem;font-family:var(--ff-d);font-weight:700;font-size:1.05rem;margin-bottom:6px}'
+    . '.qa-h i{color:var(--accent)}'
+    . '.qa-box .lead-in{color:var(--text);margin:0}'
+    . '.qa-d{font-size:.8rem;color:var(--muted);margin-top:8px}'
     . '</style>';
 $date = $post['published_at'] ?: $post['created_at'];
+// Son içerik değişikliği: çevirisi olan dilde çeviri satırının tarihi (okunma sayacından etkilenmez), yoksa yazınınki
+$modified = $hasT && !empty($post['t_upd']) ? $post['t_upd'] : ($post['updated_at'] ?: $date);
+if (strtotime($modified) < strtotime($date)) $modified = $date;
+$quick = sl_blog_quick($excerpt);
+$quickT = sl_blog_txt('blog_quick_t', ['tr' => 'Kısaca', 'en' => 'In short', 'de' => 'Kurz gesagt', 'ru' => 'Коротко'], $lang);
+$updT = sl_blog_txt('blog_updated', ['tr' => 'Güncellendi', 'en' => 'Updated', 'de' => 'Aktualisiert', 'ru' => 'Обновлено'], $lang);
+$blogFaq = sl_blog_faq($content);
 // Bu dilde çevirisi olmayan yazı: kopya içerik olmasın diye dizine eklenmez
 if (!$hasT && $lang !== sl_default_lang_code()) $metaRobots = 'noindex, follow';
 
@@ -204,12 +262,14 @@ $pageSchema = [
         'description' => trim(strip_tags($metaDescription)),
         'image' => $img !== '' ? sl_abs_url($img) : sl_logo_urls()['png'],
         'datePublished' => date('c', strtotime($date)),
-        'dateModified' => date('c', strtotime($post['updated_at'] ?: $date)),
+        'dateModified' => date('c', strtotime($modified)),
         'inLanguage' => $lang,
         'mainEntityOfPage' => $postUrl,
         'author' => ['@type' => 'Organization', 'name' => getSetting('site_name', 'Sunline VIP Transfer')],
         'publisher' => ['@id' => SITE_URL . '/#organization'],
     ],
+    // Yazıdaki soru başlıkları + cevapları (Bing/Copilot ve yapay zekâ aramaları soru-cevap olarak okur)
+    count($blogFaq) >= 2 ? getFaqSchema($blogFaq) : null,
 ];
 
 require_once INCLUDES_PATH . 'header.php';
@@ -226,7 +286,13 @@ sl_partial('page-hero', [
     <?php if ($img !== ''): ?>
     <figure class="post-cover"><img src="<?= e($img) ?>" alt="<?= e($title) ?>" width="1200" height="630" fetchpriority="high"></figure>
     <?php endif; ?>
-    <?php if ($excerpt !== ''): ?><p class="lead-in"><?= e($excerpt) ?></p><?php endif; ?>
+    <?php if ($quick !== ''): ?>
+    <div class="qa-box">
+      <div class="qa-h"><i class="bi bi-lightning-charge-fill" aria-hidden="true"></i><?= e($quickT) ?></div>
+      <p class="lead-in"><?= e($quick) ?></p>
+      <div class="qa-d"><?= e($updT) ?>: <time datetime="<?= e(date('Y-m-d', strtotime($modified))) ?>"><?= e(date('d.m.Y', strtotime($modified))) ?></time></div>
+    </div>
+    <?php endif; ?>
     <article class="prose"><?= $bodyA ?>
 <?php if ($bodyB !== ''): ?>
 <?php if ($salesOne): ?>

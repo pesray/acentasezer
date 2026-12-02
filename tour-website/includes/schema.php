@@ -33,7 +33,8 @@ function getOrganizationSchema() {
     $legalName = trim((string)getSetting('company_legal_name', ''));
 
     $sameAs = [];
-    foreach (['google_business', 'facebook', 'instagram', 'twitter', 'youtube', 'linkedin'] as $social) {
+    // sameAs: firmanın diğer sitelerdeki profilleri — Bing/Google ve yapay zekâ aramaları firmayı bunlarla eşleştirir
+    foreach (['google_business', 'facebook', 'instagram', 'tiktok', 'tripadvisor', 'twitter', 'youtube', 'linkedin'] as $social) {
         $val = trim((string)getSetting('social_' . $social, ''));
         if ($val !== '') $sameAs[] = $val;
     }
