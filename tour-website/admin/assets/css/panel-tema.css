@@ -40,6 +40,12 @@
     --tl-nav-text: #b3c1d4;     /* menü yazısı */
     --tl-nav-head: #8296b1;     /* menü bölüm başlığı */
     --tl-nav-active: #1e3c6b;   /* seçili menü */
+    --tl-nav-strong: #ffffff;   /* menüde üzerine gelince / seçili yazı */
+    --tl-nav-accent: #60a5fa;   /* seçili menünün soldaki çizgisi */
+    --tl-nav-icon: #93c5fd;     /* seçili menünün simgesi */
+    --tl-nav-info: #7dd3fc;
+    --tl-nav-danger: #fca5a5;
+    --tl-nav-scroll: rgba(255, 255, 255, .18);
     --tl-bg: #f2f5f9;           /* sayfa zemini */
     --tl-top: #ffffff;          /* üst çubuk */
     --tl-line: #e2e8f0;         /* kart/tablo çizgisi */
@@ -77,6 +83,12 @@
     --tl-nav-text: #a9b8cc;
     --tl-nav-head: #7d90aa;
     --tl-nav-active: #1b3561;
+    --tl-nav-strong: #ffffff;
+    --tl-nav-accent: #60a5fa;
+    --tl-nav-icon: #93c5fd;
+    --tl-nav-info: #7dd3fc;
+    --tl-nav-danger: #fca5a5;
+    --tl-nav-scroll: rgba(255, 255, 255, .18);
     --tl-bg: #0b1220;
     --tl-top: #111827;
     --tl-line: #1f2937;
@@ -119,10 +131,10 @@ body.tema-lacivert { background-color: var(--tl-bg); }
 }
 .tema-lacivert .nav-section { color: var(--tl-nav-head); }
 .tema-lacivert .sidebar-nav .nav-link { color: var(--tl-nav-text); }
-.tema-lacivert .sidebar-nav .nav-link:hover { background: var(--tl-nav-2); color: #fff; }
-.tema-lacivert .sidebar-nav .nav-link.active { background: var(--tl-nav-active); color: #fff; }
-.tema-lacivert .sidebar-nav .nav-link.active::before { background: #60a5fa; }
-.tema-lacivert .sidebar-nav .nav-link.active i.nav-link-icon { color: #93c5fd; }
+.tema-lacivert .sidebar-nav .nav-link:hover { background: var(--tl-nav-2); color: var(--tl-nav-strong); }
+.tema-lacivert .sidebar-nav .nav-link.active { background: var(--tl-nav-active); color: var(--tl-nav-strong); }
+.tema-lacivert .sidebar-nav .nav-link.active::before { background: var(--tl-nav-accent); }
+.tema-lacivert .sidebar-nav .nav-link.active i.nav-link-icon { color: var(--tl-nav-icon); }
 /* Açılır grup başlığı (Rezervasyonlar, Raporlar): alt sayfa seçiliyken yalnız yazı beyaz */
 .tema-lacivert .sidebar:not(.collapsed) .sidebar-nav .nav-link.active[data-bs-toggle] { background: transparent; }
 .tema-lacivert .sidebar:not(.collapsed) .sidebar-nav .nav-link.active[data-bs-toggle]::before { display: none; }
@@ -130,17 +142,17 @@ body.tema-lacivert { background-color: var(--tl-bg); }
 /* Alt menü yazıları kesilmesin ("Silinen Rezervasyonlar" sağdan kırpılıyordu): girinti biraz az,
    yine sığmazsa ikinci satıra geçer (menü dar moddayken yazılar zaten gizli) */
 .tema-lacivert .sidebar:not(.collapsed) .nav-submenu .nav-link { padding-left: 2.3rem; white-space: normal; line-height: 1.3; }
-.tema-lacivert .sidebar .text-info { color: #7dd3fc !important; }
-.tema-lacivert .sidebar .text-danger { color: #fca5a5 !important; }
+.tema-lacivert .sidebar .text-info { color: var(--tl-nav-info) !important; }
+.tema-lacivert .sidebar .text-danger { color: var(--tl-nav-danger) !important; }
 .tema-lacivert .sidebar-footer { border-top-color: var(--tl-nav-line); }
 .tema-lacivert .sidebar-user,
-.tema-lacivert .sidebar-user:hover { color: #fff; }
+.tema-lacivert .sidebar-user:hover { color: var(--tl-nav-strong); }
 .tema-lacivert .sidebar-user:hover { background: var(--tl-nav-2); }
 .tema-lacivert .sidebar-user-info .role { color: var(--tl-nav-head); }
 .tema-lacivert .sidebar-user-avatar,
 .tema-lacivert .top-user-avatar { background: #2563eb; }
-.tema-lacivert .sidebar-nav::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, .18); }
-.tema-lacivert .sidebar-nav { scrollbar-color: rgba(255, 255, 255, .18) transparent; }
+.tema-lacivert .sidebar-nav::-webkit-scrollbar-thumb { background: var(--tl-nav-scroll); }
+.tema-lacivert .sidebar-nav { scrollbar-color: var(--tl-nav-scroll) transparent; }
 .tema-lacivert .sidebar-overlay { background: rgba(15, 27, 45, .55); }
 
 /* ---------- Üst çubuk ---------- */
@@ -181,20 +193,25 @@ body.tema-lacivert { background-color: var(--tl-bg); }
 .tema-lacivert #bookingsTable > tbody > tr.row-completed > td:first-child { box-shadow: inset 3px 0 0 var(--tl-done-bar); }
 
 /* Rezervasyonlar: Yön etiketleri yumuşak hap görünümü (renk ailesi aynı: Arrival mavi, Depar camgöbeği, Ara Transfer kırmızı) */
-/* (satırdaki etiket + telefonda satır açılınca altta çıkan detaydaki "Yön" etiketi: data-dtr-index="0") */
+/* (satırdaki etiket + telefonda satır açılınca altta çıkan detaydaki "Yön" etiketi: data-dtr-index="0"
+    + "Tüm Rezervasyonlar"da onay bekleyen kartındaki yön etiketi: .pc-etiketler) */
 .tema-lacivert #bookingsTable > tbody > tr > td:first-child > .badge,
-.tema-lacivert #bookingsTable .dtr-details > li[data-dtr-index="0"] .badge {
+.tema-lacivert #bookingsTable .dtr-details > li[data-dtr-index="0"] .badge,
+.tema-lacivert .pending-card .pc-etiketler > .badge {
     border-radius: 999px;
     padding: .4em .72em;
     font-size: .74rem;
     font-weight: 600;
 }
 .tema-lacivert #bookingsTable > tbody > tr > td:first-child > .badge.bg-primary,
-.tema-lacivert #bookingsTable .dtr-details > li[data-dtr-index="0"] .badge.bg-primary { background-color: var(--tl-arr-bg) !important; color: var(--tl-arr-text) !important; }
+.tema-lacivert #bookingsTable .dtr-details > li[data-dtr-index="0"] .badge.bg-primary,
+.tema-lacivert .pending-card .pc-etiketler > .badge.bg-primary { background-color: var(--tl-arr-bg) !important; color: var(--tl-arr-text) !important; }
 .tema-lacivert #bookingsTable > tbody > tr > td:first-child > .badge.bg-info,
-.tema-lacivert #bookingsTable .dtr-details > li[data-dtr-index="0"] .badge.bg-info    { background-color: var(--tl-dep-bg) !important; color: var(--tl-dep-text) !important; }
+.tema-lacivert #bookingsTable .dtr-details > li[data-dtr-index="0"] .badge.bg-info,
+.tema-lacivert .pending-card .pc-etiketler > .badge.bg-info    { background-color: var(--tl-dep-bg) !important; color: var(--tl-dep-text) !important; }
 .tema-lacivert #bookingsTable > tbody > tr > td:first-child > .badge.bg-danger,
-.tema-lacivert #bookingsTable .dtr-details > li[data-dtr-index="0"] .badge.bg-danger  { background-color: var(--tl-ara-bg) !important; color: var(--tl-ara-text) !important; }
+.tema-lacivert #bookingsTable .dtr-details > li[data-dtr-index="0"] .badge.bg-danger,
+.tema-lacivert .pending-card .pc-etiketler > .badge.bg-danger  { background-color: var(--tl-ara-bg) !important; color: var(--tl-ara-text) !important; }
 
 /* Gece modu: Ara Transfer satırındaki otel adı koda gömülü koyu camgöbeği (#0c5460); koyu zeminde okunmuyordu */
 [data-bs-theme="dark"] .tema-lacivert #bookingsTable .hotel-full[style],
@@ -379,3 +396,78 @@ body.tema-lacivert { background-color: var(--tl-bg); }
     .tema-lacivert .dataTables_wrapper .dataTables_paginate .pagination { flex-wrap: wrap; justify-content: center; row-gap: 4px; }
     .tema-lacivert .dataTables_wrapper .dataTables_paginate .paginate_button { padding: 0; }
 }
+
+/* =====================================================================
+   Sol menü renk seçenekleri (üst çubuktaki palet düğmesi) — 2026-12-02
+   - Yalnız sol menünün rengi değişir; seçim bu tarayıcıda hatırlanır (localStorage "adminPanelRenk").
+   - <html data-panel-renk="..."> yoksa varsayılan Lacivert.
+   - Seçiciler (0,3,0): yukarıdaki gündüz/gece değişkenlerini ezer. Gece modunda da aynı renk;
+     yalnız "Beyaz" gece modunda varsayılan koyu menüye döner (gece modu = koyu).
+   ===================================================================== */
+:root[data-panel-renk="antrasit"]:not([data-bs-theme="dark"]),
+:root[data-panel-renk="antrasit"][data-bs-theme="dark"] {
+    --tl-nav: #1c1f24; --tl-nav-2: #272b32; --tl-nav-line: #2f343c;
+    --tl-nav-text: #b9c0ca; --tl-nav-head: #8f97a3; --tl-nav-active: #363c46;
+}
+:root[data-panel-renk="bordo"]:not([data-bs-theme="dark"]),
+:root[data-panel-renk="bordo"][data-bs-theme="dark"] {
+    --tl-nav: #4a1020; --tl-nav-2: #5a1729; --tl-nav-line: #641d31;
+    --tl-nav-text: #ecccd4; --tl-nav-head: #cf9eaa; --tl-nav-active: #7a2238;
+    --tl-nav-accent: #fda4af; --tl-nav-icon: #fecdd3;
+}
+:root[data-panel-renk="yesil"]:not([data-bs-theme="dark"]),
+:root[data-panel-renk="yesil"][data-bs-theme="dark"] {
+    --tl-nav: #0f2e24; --tl-nav-2: #163b2f; --tl-nav-line: #1c4537;
+    --tl-nav-text: #b9d8cb; --tl-nav-head: #8db3a3; --tl-nav-active: #1d5440;
+    --tl-nav-accent: #6ee7b7; --tl-nav-icon: #a7f3d0;
+}
+:root[data-panel-renk="mor"]:not([data-bs-theme="dark"]),
+:root[data-panel-renk="mor"][data-bs-theme="dark"] {
+    --tl-nav: #2a1b4d; --tl-nav-2: #35245e; --tl-nav-line: #3d2b69;
+    --tl-nav-text: #d4cbee; --tl-nav-head: #a99dd0; --tl-nav-active: #4a3583;
+    --tl-nav-accent: #c4b5fd; --tl-nav-icon: #ddd6fe;
+}
+:root[data-panel-renk="petrol"]:not([data-bs-theme="dark"]),
+:root[data-panel-renk="petrol"][data-bs-theme="dark"] {
+    --tl-nav: #0b3440; --tl-nav-2: #11414f; --tl-nav-line: #164b5a;
+    --tl-nav-text: #b7d7e0; --tl-nav-head: #8cb3bf; --tl-nav-active: #17596b;
+    --tl-nav-accent: #67e8f9; --tl-nav-icon: #a5f3fc;
+}
+:root[data-panel-renk="kahve"]:not([data-bs-theme="dark"]),
+:root[data-panel-renk="kahve"][data-bs-theme="dark"] {
+    --tl-nav: #33241a; --tl-nav-2: #3f2e22; --tl-nav-line: #48352a;
+    --tl-nav-text: #e0d0c3; --tl-nav-head: #b8a190; --tl-nav-active: #5a4130;
+    --tl-nav-accent: #fdba74; --tl-nav-icon: #fed7aa;
+}
+:root[data-panel-renk="beyaz"]:not([data-bs-theme="dark"]) {
+    --tl-nav: #ffffff; --tl-nav-2: #f1f5f9; --tl-nav-line: #e2e8f0;
+    --tl-nav-text: #334155; --tl-nav-head: #64748b; --tl-nav-active: #e6eefc;
+    --tl-nav-strong: #0f172a; --tl-nav-accent: #2563eb; --tl-nav-icon: #2563eb;
+    --tl-nav-info: #0369a1; --tl-nav-danger: #dc2626;
+    --tl-nav-scroll: rgba(15, 23, 42, .2);
+}
+
+/* Palet düğmesinin açtığı kutu */
+.panel-renk-menu { width: 248px; padding: .65rem .7rem .55rem; border-radius: 10px; border: 1px solid var(--sidebar-border); }
+.panel-renk-baslik { font-size: .72rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--text-muted); margin: 0 .1rem .5rem; }
+.panel-renk-izgara { display: grid; grid-template-columns: repeat(4, 1fr); gap: .45rem .3rem; }
+.panel-renk-sec {
+    display: flex; flex-direction: column; align-items: center; gap: .25rem;
+    background: none; border: 0; padding: .2rem 0; border-radius: 8px;
+    color: var(--text-base); font-size: .7rem; line-height: 1.1; cursor: pointer;
+}
+.panel-renk-sec:hover { background: var(--hover-bg); }
+.panel-renk-sec:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+.panel-renk-ornek {
+    width: 34px; height: 34px; border-radius: 50%;
+    background: var(--renk); border: 1px solid rgba(15, 23, 42, .18);
+    display: inline-flex; align-items: center; justify-content: center;
+    color: #fff; font-size: 1rem;
+}
+[data-bs-theme="dark"] .panel-renk-ornek { border-color: rgba(255, 255, 255, .3); }
+.panel-renk-ornek i { visibility: hidden; }
+.panel-renk-sec[data-renk="beyaz"] .panel-renk-ornek { color: #0f172a; border-color: #cbd5e1; }
+.panel-renk-sec.secili .panel-renk-ornek { box-shadow: 0 0 0 2px var(--tl-top), 0 0 0 4px var(--primary); }
+.panel-renk-sec.secili .panel-renk-ornek i { visibility: visible; }
+.panel-renk-sec.secili { font-weight: 700; }
+.panel-renk-not { font-size: .68rem; color: var(--text-soft); margin: .55rem .1rem 0; line-height: 1.3; }

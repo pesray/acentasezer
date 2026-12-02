@@ -45,6 +45,21 @@ $panelIkon = SITE_URL . '/android-chrome-192x192.png';
 // Panel teması (Kurumsal Lacivert) — yalnız görünüm; sürüm = dosya tarihi (tarayıcı önbelleği eski CSS'i tutmasın)
 $panelTemaCss = __DIR__ . '/../assets/css/panel-tema.css';
 $panelTemaVer = is_file($panelTemaCss) ? filemtime($panelTemaCss) : 1;
+
+// Sol menü renk seçenekleri (üst çubuktaki palet düğmesi). Renklerin kendisi panel-tema.css'te;
+// buradaki renk kodu yalnız seçim kutusundaki yuvarlak ve uygulama penceresinin başlık rengi için.
+$panelRenkler = [
+    'lacivert' => ['Lacivert', '#0f1b2d'],
+    'antrasit' => ['Antrasit', '#1c1f24'],
+    'bordo'    => ['Bordo',    '#4a1020'],
+    'yesil'    => ['Yeşil',    '#0f2e24'],
+    'mor'      => ['Mor',      '#2a1b4d'],
+    'petrol'   => ['Petrol',   '#0b3440'],
+    'kahve'    => ['Kahve',    '#33241a'],
+    'beyaz'    => ['Beyaz',    '#ffffff'],
+];
+$panelRenkKodlari = [];
+foreach ($panelRenkler as $renkKod => $renkBilgi) { $panelRenkKodlari[$renkKod] = $renkBilgi[1]; }
 ?>
 <!DOCTYPE html>
 <html lang="tr">
@@ -70,6 +85,18 @@ $panelTemaVer = is_file($panelTemaCss) ? filemtime($panelTemaCss) : 1;
                 document.documentElement.setAttribute('data-bs-theme', t);
             } catch (e) {}
         })();
+        // Sol menü rengi: render öncesi uygula (renk atlaması olmasın); yalnız listedeki adlar geçerli
+        window.PANEL_RENKLER = <?= json_encode($panelRenkKodlari) ?>;
+        window.panelRenkUygula = function (r) {
+            if (!Object.prototype.hasOwnProperty.call(window.PANEL_RENKLER, r)) r = 'lacivert';
+            var kok = document.documentElement;
+            if (r === 'lacivert') kok.removeAttribute('data-panel-renk'); else kok.setAttribute('data-panel-renk', r);
+            // Uygulama olarak kurulduysa pencere başlığı menüyle aynı renk (Beyaz'da varsayılan lacivert kalır)
+            var m = document.querySelector('meta[name="theme-color"]');
+            if (m) m.setAttribute('content', r === 'beyaz' ? window.PANEL_RENKLER.lacivert : window.PANEL_RENKLER[r]);
+            return r;
+        };
+        try { window.panelRenkUygula(localStorage.getItem('adminPanelRenk') || 'lacivert'); } catch (e) {}
     </script>
 
     <!-- Google Fonts -->
@@ -1021,6 +1048,44 @@ $panelTemaVer = is_file($panelTemaCss) ? filemtime($panelTemaCss) : 1;
                 <i class="bi bi-box-arrow-up-right"></i>
                 <span>Siteyi Görüntüle</span>
             </a>
+            <!-- Sol menü rengi (seçim bu tarayıcıda hatırlanır; panelin işleyişi değişmez) -->
+            <div class="dropdown">
+                <button type="button" id="panelRenkBtn" class="topbar-icon-btn" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" title="Menü rengi" aria-label="Menü rengi">
+                    <i class="bi bi-palette"></i>
+                </button>
+                <div class="dropdown-menu dropdown-menu-end shadow-sm panel-renk-menu">
+                    <div class="panel-renk-baslik">Sol menü rengi</div>
+                    <div class="panel-renk-izgara">
+                        <?php foreach ($panelRenkler as $renkKod => $renkBilgi): ?>
+                        <button type="button" class="panel-renk-sec" data-renk="<?= e($renkKod) ?>" aria-pressed="false">
+                            <span class="panel-renk-ornek" style="--renk: <?= e($renkBilgi[1]) ?>"><i class="bi bi-check-lg"></i></span>
+                            <?= e($renkBilgi[0]) ?>
+                        </button>
+                        <?php endforeach; ?>
+                    </div>
+                    <div class="panel-renk-not">Seçim bu cihazda hatırlanır.</div>
+                </div>
+            </div>
+            <script>
+            (function () {
+                var secenekler = document.querySelectorAll('.panel-renk-sec');
+                function isaretle(r) {
+                    for (var i = 0; i < secenekler.length; i++) {
+                        var s = secenekler[i].getAttribute('data-renk') === r;
+                        secenekler[i].classList.toggle('secili', s);
+                        secenekler[i].setAttribute('aria-pressed', s ? 'true' : 'false');
+                    }
+                }
+                isaretle(document.documentElement.getAttribute('data-panel-renk') || 'lacivert');
+                for (var i = 0; i < secenekler.length; i++) {
+                    secenekler[i].addEventListener('click', function () {
+                        var r = window.panelRenkUygula(this.getAttribute('data-renk'));
+                        try { localStorage.setItem('adminPanelRenk', r); } catch (e) {}
+                        isaretle(r);
+                    });
+                }
+            })();
+            </script>
             <button type="button" id="themeToggle" class="topbar-icon-btn" title="Tema değiştir" aria-label="Tema değiştir">
                 <i class="bi bi-moon-stars" id="themeIconDark"></i>
                 <i class="bi bi-sun" id="themeIconLight" style="display:none;"></i>

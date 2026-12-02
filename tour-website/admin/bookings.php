@@ -219,6 +219,25 @@ require_once __DIR__ . '/includes/header.php';
 .pending-card .booking-meta    { font-size:.85rem; color:#858796; }
 .pending-card .booking-customer{ font-weight:600; }
 .pending-count-badge { background:#ffc107; color:#000; font-size:1rem; padding:.35em .65em; }
+/* Onay bekleyen kart: derli toplu düzen (üstte no + müşteri + fiyat, altında hizalı bilgi satırları, düğmeler hep en altta) */
+.pending-card .card-body { display:flex; flex-direction:column; gap:.6rem; padding:.85rem .95rem; }
+.pending-card .pc-ust { display:flex; justify-content:space-between; align-items:flex-start; gap:.5rem; }
+.pending-card .pc-kimlik { min-width:0; }
+.pending-card .pc-kimlik .booking-number { font-size:.8rem; letter-spacing:.01em; }
+.pending-card .pc-kimlik .booking-customer { font-weight:700; font-size:.98rem; line-height:1.25; margin-top:.15rem; overflow-wrap:break-word; }
+.pending-card .pc-etiketler { display:flex; align-items:center; gap:.25rem; flex-shrink:0; }
+.pending-card .pc-fiyat { font-weight:700; font-size:.85rem; padding:.28em .65em; border-radius:999px; white-space:nowrap; background:var(--pc-yesil-bg); color:var(--pc-yesil-yazi); }
+.pending-card .pc-bilgi { list-style:none; margin:0; padding:.6rem 0 0; border-top:1px solid var(--tl-line, #e2e8f0); display:flex; flex-direction:column; gap:.4rem; font-size:.86rem; }
+.pending-card .pc-bilgi li { display:flex; align-items:center; gap:.5rem; min-width:0; }
+.pending-card .pc-bilgi li > i { width:16px; flex-shrink:0; text-align:center; color:var(--text-muted, #6c757d); }
+.pending-card .pc-metin { flex:1 1 auto; min-width:0; font-weight:500; overflow-wrap:break-word; }
+.pending-card .pc-saat { flex-shrink:0; font-weight:700; font-size:.8rem; padding:.2em .55em; border-radius:6px; font-variant-numeric:tabular-nums; }
+.pending-card .pc-saat--ucus { background:var(--tl-arr-bg, #dbe7ff); color:var(--tl-arr-text, #1e3a8a); }
+.pending-card .pc-saat--alis { background:var(--pc-yesil-bg); color:var(--pc-yesil-yazi); }
+.pending-card .pc-dugmeler { display:flex; gap:.5rem; margin-top:auto; }
+.pending-card .pc-dugmeler .btn { flex:1 1 0; }
+.pending-card { --pc-yesil-bg:#dcfce7; --pc-yesil-yazi:#166534; }
+[data-bs-theme="dark"] .pending-card { --pc-yesil-bg:rgba(34,197,94,.18); --pc-yesil-yazi:#86efac; }
 .booking-detail-label { font-weight:600; color:#5a5c69; font-size:.85rem; text-transform:uppercase; letter-spacing:.5px; }
 .booking-detail-value { font-size:1rem; margin-bottom:.75rem; }
 .modal-booking .modal-header { background:linear-gradient(135deg,#4e73df,#224abe); color:#fff; }
@@ -387,54 +406,60 @@ require_once __DIR__ . '/includes/header.php';
         Onay Bekleyen Rezervasyonlar
         <span class="badge pending-count-badge"><?= count($pendingBookings) ?></span>
     </h5>
-    <div class="row g-2">
+    <div class="row g-3">
         <?php foreach ($pendingBookings as $pb):
             $dir      = $pb['booking_direction'] ?? 'outbound';
             $dirLabel = $directionLabels[$dir] ?? ['Arrival','primary'];
             $dateField = $pb['pickup_date'] ?: $pb['flight_date'];
         ?>
-        <div class="col-lg-4 col-xl-3">
+        <div class="col-md-6 col-lg-4 col-xl-3">
             <div class="card pending-card h-100" onclick="openBookingModal(<?= $pb['id'] ?>)">
                 <div class="card-body">
-                    <div class="d-flex justify-content-between align-items-start mb-2">
-                        <span class="booking-number">#<?= e($pb['booking_number']) ?></span>
-                        <div class="d-flex gap-1">
+                    <div class="pc-ust">
+                        <div class="pc-kimlik">
+                            <div class="booking-number">#<?= e($pb['booking_number']) ?></div>
+                            <div class="booking-customer"><?= e($pb['customer_name']) ?></div>
+                        </div>
+                        <div class="pc-etiketler">
                             <?php if ($view === 'all'): ?>
                             <span class="badge bg-<?= $dirLabel[1] ?>"><?= $dirLabel[0] ?></span>
                             <?php endif; ?>
                             <?php if ((float)$pb['total_price'] > 0): ?>
-                            <span class="badge bg-success fs-6"><?= number_format((float)$pb['total_price'], 0, ',', '.') ?> <?= e($pb['currency'] ?? 'TRY') ?></span>
+                            <span class="pc-fiyat"><?= number_format((float)$pb['total_price'], 0, ',', '.') ?> <?= e($pb['currency'] ?? 'TRY') ?></span>
                             <?php endif; ?>
                         </div>
                     </div>
-                    <div class="booking-customer mb-1"><i class="bi bi-person me-1"></i><?= e($pb['customer_name']) ?></div>
 
-                    <hr class="my-2">
-                    <?php if ($dateField): ?>
-                    <div>
-                        <strong><i class="bi bi-airplane me-1"></i><?= date('d.m.Y', strtotime($dateField)) ?></strong>
-                        <?php if ($pb['flight_time']): ?>
-                        <span class="badge bg-primary fs-6"><?= date('H:i', strtotime($pb['flight_time'])) ?></span>
+                    <ul class="pc-bilgi">
+                        <?php if ($dateField): ?>
+                        <li>
+                            <i class="bi bi-airplane"></i>
+                            <span class="pc-metin"><?= date('d.m.Y', strtotime($dateField)) ?></span>
+                            <?php if ($pb['flight_time']): ?>
+                            <span class="pc-saat pc-saat--ucus" title="Uçuş saati"><?= date('H:i', strtotime($pb['flight_time'])) ?></span>
+                            <?php endif; ?>
+                        </li>
                         <?php endif; ?>
-                    </div>
-                    <?php endif; ?>
-                    <?php if ($pb['hotel_address']): ?>
-                    <div>
-                        <strong><i class="bi bi-geo-alt me-1"></i><?= e($pb['hotel_address']) ?></strong>
-                        <?php if (($dir === 'return' || $view === 'return') && $pb['pickup_time']): ?>
-                        <span class="badge bg-success fs-6"><?= date('H:i', strtotime($pb['pickup_time'])) ?></span>
+                        <?php if ($pb['hotel_address']): ?>
+                        <li>
+                            <i class="bi bi-geo-alt"></i>
+                            <span class="pc-metin"><?= e($pb['hotel_address']) ?></span>
+                            <?php if (($dir === 'return' || $view === 'return') && $pb['pickup_time']): ?>
+                            <span class="pc-saat pc-saat--alis" title="Alış saati"><?= date('H:i', strtotime($pb['pickup_time'])) ?></span>
+                            <?php endif; ?>
+                        </li>
                         <?php endif; ?>
-                    </div>
-                    <?php endif; ?>
-                    <?php if (trim($pb['vehicle_name'] ?? '')): ?>
-                    <div><strong><i class="bi bi-car-front me-1"></i><?= e($pb['vehicle_name']) ?></strong></div>
-                    <?php endif; ?>
-                    <div><strong><i class="bi bi-people me-1"></i><?= (int)$pb['adults'] ?> Yetişkin<?= (int)$pb['children'] > 0 ? ', '.(int)$pb['children'].' Çocuk' : '' ?></strong></div>
-                    <div class="d-flex gap-2 mt-2">
-                        <button type="button" class="btn btn-success btn-sm flex-fill" onclick="event.stopPropagation(); quickStatus(<?= $pb['id'] ?>, 'confirmed')">
+                        <?php if (trim($pb['vehicle_name'] ?? '')): ?>
+                        <li><i class="bi bi-car-front"></i><span class="pc-metin"><?= e($pb['vehicle_name']) ?></span></li>
+                        <?php endif; ?>
+                        <li><i class="bi bi-people"></i><span class="pc-metin"><?= (int)$pb['adults'] ?> Yetişkin<?= (int)$pb['children'] > 0 ? ', '.(int)$pb['children'].' Çocuk' : '' ?></span></li>
+                    </ul>
+
+                    <div class="pc-dugmeler">
+                        <button type="button" class="btn btn-success btn-sm" onclick="event.stopPropagation(); quickStatus(<?= $pb['id'] ?>, 'confirmed')">
                             <i class="bi bi-check-lg me-1"></i>Onayla
                         </button>
-                        <button type="button" class="btn btn-danger btn-sm flex-fill" onclick="event.stopPropagation(); quickStatus(<?= $pb['id'] ?>, 'cancelled')">
+                        <button type="button" class="btn btn-outline-danger btn-sm" onclick="event.stopPropagation(); quickStatus(<?= $pb['id'] ?>, 'cancelled')">
                             <i class="bi bi-x-lg me-1"></i>İptal
                         </button>
                     </div>
