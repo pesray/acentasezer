@@ -5,7 +5,7 @@
  * 1) Yeni transfer sihirbazı (booking_type=transfer + trip): fiyat sunucuda hesaplanır,
  *    müşteri kaydı bulunur/oluşturulur, geliş/dönüş ayrı kayıt olarak açılıp birbirine bağlanır,
  *    yolcu isimleri booking_passengers tablosuna yazılır (yönetim panelindeki mantıkla aynı).
- * 2) Eski formlar (tur rezervasyonu vb.): önceki davranış aynen korunur.
+ * 2) Eski formlar (tur rezervasyonu vb.): KAPALI (Sezer, 2026-12-03) — kayıt açmaz, hata döner.
  */
 
 require_once dirname(__DIR__) . '/config/config.php';
@@ -333,135 +333,11 @@ if ($bookingType === 'transfer' && isset($_POST['trip'])) {
 }
 
 /* ======================================================================
- * 2) Eski formlar (tur rezervasyonu vb.) — önceki davranış
+ * 2) Eski formlar (tur rezervasyonu vb.) — KAPALI (Sezer, 2026-12-03)
+ *    Sitede bu yolu kullanan form kalmadı: tur sayfası WhatsApp'a gider,
+ *    transfer rezervasyonu yukarıdaki sihirbaz yolundan gelir.
+ *    Eski yol fiyatı tarayıcıdan alıyor, bot / hız sınırı uygulamıyordu
+ *    (dışarıdan gönderilen istekle yanlış fiyatlı kayıt açılabiliyordu) → artık kayıt açmaz.
  * ====================================================================== */
-try {
-    $db = getDB();
-
-    if (!in_array($bookingType, ['tour', 'transfer'])) {
-        $bookingType = 'tour';
-    }
-
-    $customerName = trim($_POST['full_name'] ?? '');
-    $customerEmail = trim($_POST['email'] ?? '');
-    $customerPhone = trim($_POST['phone'] ?? '');
-
-    if (empty($customerName) || empty($customerEmail)) {
-        echo json_encode(['success' => false, 'message' => 'Ad Soyad ve E-posta zorunludur.']);
-        exit;
-    }
-    if (!filter_var($customerEmail, FILTER_VALIDATE_EMAIL)) {
-        echo json_encode(['success' => false, 'message' => 'Geçerli bir e-posta adresi girin.']);
-        exit;
-    }
-
-    $prefix = $bookingType === 'tour' ? 'TUR' : 'TRF';
-    $bookingNumber = $prefix . '-' . date('Ymd') . '-' . str_pad(mt_rand(1, 9999), 4, '0', STR_PAD_LEFT);
-
-    $tourId = !empty($_POST['tour_id']) ? (int)$_POST['tour_id'] : null;
-    $destinationId = !empty($_POST['transfer_id']) ? (int)$_POST['transfer_id'] : null;
-    $vehicleId = !empty($_POST['vehicle_id']) ? (int)$_POST['vehicle_id'] : null;
-
-    $pickupLocation = trim($_POST['pickup_location'] ?? '') ?: null;
-    $pickupDate = !empty($_POST['pickup_date']) ? $_POST['pickup_date'] : null;
-    $pickupTime = !empty($_POST['pickup_time']) ? $_POST['pickup_time'] : null;
-    $returnTime = !empty($_POST['return_time']) ? $_POST['return_time'] : null;
-
-    $flightDate = !empty($_POST['flight_date']) ? $_POST['flight_date'] : null;
-    $flightTime = !empty($_POST['flight_time']) ? $_POST['flight_time'] : null;
-    $flightNumber = trim($_POST['flight_number'] ?? '') ?: null;
-    $hotelAddress = trim($_POST['hotel_address'] ?? '') ?: null;
-
-    $returnTransfer = !empty($_POST['return_transfer']) ? 1 : 0;
-    $returnFlightDate = !empty($_POST['return_flight_date']) ? $_POST['return_flight_date'] : null;
-    $returnFlightTime = !empty($_POST['return_flight_time']) ? $_POST['return_flight_time'] : null;
-    $returnFlightNumber = trim($_POST['return_flight_number'] ?? '') ?: null;
-    $returnPickupTime = !empty($_POST['return_pickup_time']) ? $_POST['return_pickup_time'] : null;
-    $returnHotelAddress = trim($_POST['return_hotel_address'] ?? '') ?: null;
-
-    $adults = max(1, (int)($_POST['adults'] ?? $_POST['passengers'] ?? 1));
-    $children = max(0, (int)($_POST['children'] ?? 0));
-    $childSeat = max(0, (int)($_POST['child_seat'] ?? 0));
-
-    $totalPrice = (float)($_POST['total_price'] ?? 0);
-    $currency = trim($_POST['currency'] ?? 'TRY');
-    if ($returnTransfer && $totalPrice > 0) {
-        $totalPrice = $totalPrice / 2;
-    }
-
-    $notes = trim($_POST['notes'] ?? '') ?: null;
-
-    $sql = "
-        INSERT INTO bookings (
-            booking_number, booking_type, booking_status, booking_direction,
-            tour_id, destination_id, vehicle_id,
-            customer_name, customer_email, customer_phone,
-            pickup_location, pickup_date, pickup_time, return_time,
-            flight_date, flight_time, flight_number, hotel_address,
-            return_transfer, return_flight_date, return_flight_time, return_flight_number, return_pickup_time, return_hotel_address,
-            adults, children, child_seat,
-            total_price, currency,
-            notes, created_at
-        ) VALUES (
-            ?, ?, 'pending', ?,
-            ?, ?, ?,
-            ?, ?, ?,
-            ?, ?, ?, ?,
-            ?, ?, ?, ?,
-            ?, ?, ?, ?, ?, ?,
-            ?, ?, ?,
-            ?, ?,
-            ?, NOW()
-        )
-    ";
-
-    $stmt = $db->prepare($sql);
-    $stmt->execute([
-        $bookingNumber, $bookingType, 'outbound',
-        $tourId, $destinationId, $vehicleId,
-        $customerName, $customerEmail, $customerPhone,
-        $pickupLocation, $pickupDate, $pickupTime, $returnTime,
-        $flightDate, $flightTime, $flightNumber, $hotelAddress,
-        $returnTransfer, $returnFlightDate, $returnFlightTime, $returnFlightNumber, $returnPickupTime, $returnHotelAddress,
-        $adults, $children, $childSeat,
-        $totalPrice, $currency,
-        $notes
-    ]);
-
-    $bookingId = $db->lastInsertId();
-    $returnBookingNumber = null;
-
-    if ($returnTransfer && $returnFlightDate) {
-        $returnBookingNumber = $prefix . '-' . date('Ymd') . '-' . str_pad(mt_rand(1, 9999), 4, '0', STR_PAD_LEFT);
-        $stmtReturn = $db->prepare($sql);
-        $stmtReturn->execute([
-            $returnBookingNumber, $bookingType, 'return',
-            $tourId, $destinationId, $vehicleId,
-            $customerName, $customerEmail, $customerPhone,
-            $returnHotelAddress, $returnFlightDate, $returnPickupTime, null,
-            $returnFlightDate, $returnFlightTime, $returnFlightNumber, $hotelAddress,
-            0, null, null, null, null, null,
-            $adults, $children, $childSeat,
-            $totalPrice, $currency,
-            $notes
-        ]);
-    }
-
-    $response = [
-        'success' => true,
-        'booking_id' => $bookingId,
-        'booking_number' => $bookingNumber,
-        'message' => 'Rezervasyonunuz başarıyla alındı!'
-    ];
-    if ($returnBookingNumber) {
-        $response['return_booking_number'] = $returnBookingNumber;
-        $response['message'] = 'Gidiş ve dönüş rezervasyonlarınız başarıyla alındı!';
-    }
-    echo json_encode($response);
-} catch (Exception $e) {
-    http_response_code(500);
-    echo json_encode([
-        'success' => false,
-        'message' => 'Bir hata oluştu. Lütfen tekrar deneyin.'
-    ]);
-}
+http_response_code(400);
+sl_api_out(false, 'Invalid request.');
