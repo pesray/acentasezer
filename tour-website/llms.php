@@ -65,7 +65,7 @@ $url = function ($lang, $d) use ($transl) {
 $out = [];
 $out[] = '# ' . $siteName . ' — Antalya Airport (AYT) private VIP transfers';
 $out[] = '';
-$out[] = '> Private VIP airport transfers from Antalya Airport (AYT) to hotels in Side, Belek, Alanya, Kemer, Lara, Kundu, Manavgat and other resorts of the Antalya region. Fixed price per vehicle (not per person), meet & greet with QR ticket / PNR at the terminal exit, free flight tracking, ' . ($fees['free'] > 0 ? '1 child seat or booster seat free, ' : '') . 'free cancellation, cash payment to the driver at the end of the ride. Website languages: Turkish, English, German and Russian.';
+$out[] = '> Private VIP airport transfers from Antalya Airport (AYT) to hotels in Side, Belek, Alanya, Kemer, Lara, Kundu, Manavgat and other resorts of the Antalya region. Fixed price per vehicle (not per person), meet & greet at the terminal exit with your name on the welcome board, free flight tracking, ' . ($fees['free'] > 0 ? '1 child seat or booster seat free, ' : '') . 'free cancellation, cash payment to the driver at the end of the ride. Website languages: Turkish, English, German and Russian.';
 $out[] = '';
 $out[] = '## Key facts';
 $out[] = '- Service: private (non-shared) airport transfer, Antalya Airport (AYT) ⇄ hotels, one way or round trip';
@@ -74,7 +74,7 @@ $out[] = '- Payment: no online prepayment; cash in the car (round trips: half on
     . (count($payCurs) > 1 ? '; at booking confirmation you can choose to pay in ' . implode(', ', $payCurs) : '');
 $out[] = '- Child seats: ' . ($fees['free'] > 0 ? 'one child seat or booster seat is free of charge' : 'available on request')
     . (($fees['seat'] || $fees['booster']) ? '; additional seats for a small fee' : '');
-$out[] = '- Meeting: fixed meeting point after the terminal exit, sent via WhatsApp; identify with QR ticket or PNR number';
+$out[] = '- Meeting: after the terminal exit your name is on an A4 sheet in the large welcome board; we send you a short video of where the board is via WhatsApp in advance; our meeting staff walks you to the vehicle';
 $out[] = '- Booking: online in 4 steps (transfer type & flight details → passengers → vehicle → confirmation), confirmed via WhatsApp';
 if ($vehicles) {
     $vs = [];

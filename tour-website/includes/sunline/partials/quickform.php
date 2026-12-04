@@ -26,7 +26,7 @@ $opts = function ($selectedAirport, $selectedDest) use ($dests) {
     <div class="col-6 col-md-2"><button type="button" class="btn btn-cta w-100" style="padding:.72rem" id="qBtn"><?= sl_e('see') ?></button></div>
   </div>
   <?php if (trim((string)($g['note'] ?? '')) !== ''): ?>
-  <div class="qf-note" id="qNote"><i class="bi bi-qr-code" style="color:var(--accent)"></i><span><?= e($g['note']) ?></span></div>
+  <div class="qf-note" id="qNote"><i class="bi bi-person-arms-up" style="color:var(--accent)"></i><span><?= e($g['note']) ?></span></div>
   <?php else: ?>
   <div class="qf-note" id="qNote"><span></span></div>
   <?php endif; ?>
