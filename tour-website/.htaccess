@@ -14,6 +14,13 @@ RewriteCond %{SERVER_PORT} !=443
 RewriteCond %{HTTP:X-Forwarded-Proto} !=https
 RewriteRule ^ https://sunlineviptransfer.com%{REQUEST_URI} [L,R=301]
 
+# Gizli klasörler dışarıdan hiç açılmaz (dosya olsun olmasın, klasörün kendisi dahil): 403
+#   config/          -> veritabanı ve site ayar kodu
+#   migrations/      -> veritabanı betikleri
+#   admin/markdown/  -> iç geliştirme notları
+# Bu kural "gerçek dosyaları olduğu gibi ver" kuralından ÖNCE olmalı; sonra olursa hiç çalışmaz.
+RewriteRule ^(config|migrations|admin/markdown)(/|$) - [F,L]
+
 # Remove trailing slash
 RewriteCond %{REQUEST_FILENAME} !-d
 RewriteRule ^(.*)/$ $1 [L,R=301]
@@ -45,10 +52,7 @@ Options -Indexes
   Require all denied
 </FilesMatch>
 
-# Block access to config and migrations
-RewriteRule ^(config|migrations)/ - [F,L]
-
-# Block access to config and migrations
+# İkinci kat koruma: config/ ve migrations/ içindeki .sql / .php (yukarıdaki RewriteRule ile birlikte)
 <FilesMatch "\.(sql|php)$">
     <If "%{REQUEST_URI} =~ m#^/(config|migrations)/#">
         Order Allow,Deny

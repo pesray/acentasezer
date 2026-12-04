@@ -35,3 +35,7 @@ claudesidian/
 
 # cPanel deploy target folder
 app/
+
+# Güvenlik (2026-12-04): canlı DB şifresi / müşteri verisi içeren dosyalar repoya GİRMEZ
+tour-website/migrations/migrate.php
+sql/ahmetkes_agency.sql
