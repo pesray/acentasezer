@@ -137,6 +137,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $homepage) {
                     'fee_per_leg' => (string)($b['fee_per_leg'] ?? '1') === '0' ? 0 : 1,
                     'seat_fee' => $feeMap($b['seat_fee'] ?? []),
                     'booster_fee' => $feeMap($b['booster_fee'] ?? []),
+                    'noel' => !empty($b['noel']) ? 1 : 0, // Noel / yılbaşı teması (includes/sunline/noel.php)
                 ];
             } elseif ($type === 'hero') {
                 $mz = [];
@@ -542,6 +543,27 @@ input:checked+.toggle-slider:before{transform:translateX(20px)}
       <div class="col-md-6">
         <label class="form-label-sm">Logo — koyu zemin için (boş = beyaz yazılı tema logosu)</label>
         <div class="input-group"><input class="form-control" id="logoD" name="base[global][logo_dark]" value="<?= e($G['logo_dark'] ?? '') ?>" placeholder="assets logosu kullanılır"><button type="button" class="btn btn-outline-secondary" onclick="openMediaPicker('logoD','image')"><i class="bi bi-folder2-open"></i></button></div>
+      </div>
+    </div>
+  </div></div>
+
+  <?php /* ============================ NOEL / YILBAŞI TEMASI (Sezer, 2026-12-04) ============================ */ ?>
+  <?php $noelOn = !empty($G['noel']); ?>
+  <?= hp_card_open('noel', 'bi-gift', '#d6202b', 'Noel / Yılbaşı Teması', ($noelOn ? 'AÇIK' : 'Kapalı') . ' · sağdaki düğmeyle aç / kapat, sonra Tümünü Kaydet', 'base[global][noel]', $noelOn) ?>
+    <div class="row g-3 align-items-center">
+      <div class="col-lg-8">
+        <p class="mb-2">Açıkken sitenin düzeni ve renkleri aynı kalır, üstüne geçici süs eklenir:</p>
+        <ul class="small mb-2">
+          <li>Hafif kar yağışı, logoda Noel Baba şapkası</li>
+          <li>Girişte kırmızı <b>"Mutlu Yıllar!"</b> kutusu (İngilizce / Almanca / Rusça sayfada kendi dilinde)</li>
+          <li>Menünün altında kırmızı-beyaz şeker kamışı çizgisi</li>
+          <li>"İNDİRİM" etiketlerinde altın hediye fiyonku, kart ve kutu çerçevelerinde ince kar</li>
+          <li>Anasayfa girişinde uçan Noel Baba kızağı ve ren geyikleri, sayfa altında çam ağaçları ve ren geyiği</li>
+        </ul>
+        <div class="hp-note">Rezervasyon penceresi değişmez. Kapatıp kaydedince site eski haline döner.</div>
+      </div>
+      <div class="col-lg-4">
+        <div class="alert <?= $noelOn ? 'alert-success' : 'alert-secondary' ?> small mb-0"><i class="bi bi-<?= $noelOn ? 'check-circle' : 'pause-circle' ?> me-1"></i>Şu an: <b><?= $noelOn ? 'AÇIK — sitede görünüyor' : 'Kapalı' ?></b></div>
       </div>
     </div>
   </div></div>

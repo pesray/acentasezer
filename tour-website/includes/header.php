@@ -12,6 +12,8 @@ if (!defined('ROOT_PATH')) {
     require_once __DIR__ . '/../config/config.php';
 }
 require_once INCLUDES_PATH . 'sunline/core.php';
+require_once INCLUDES_PATH . 'sunline/noel.php';
+$slNoel = sl_noel();
 
 $currentLang = getCurrentLang();
 $languages = getActiveLanguages();
@@ -73,7 +75,7 @@ if ($currentLang === 'ru') $slFont .= '&family=Roboto+Slab:wght@600;700&family=M
 $slFont .= '&display=swap';
 ?>
 <!DOCTYPE html>
-<html lang="<?= e($currentLang) ?>">
+<html lang="<?= e($currentLang) ?>"<?= $slNoel ? ' data-noel="' . (int)$slNoel . '"' : '' ?>>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -133,6 +135,10 @@ $slFont .= '&display=swap';
 <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
 <link href="<?= ASSETS_URL ?>css/sunline.css?v=<?= SL_ASSET_VER ?>" rel="stylesheet">
 <?= sl_theme_style_tag() ?>
+<?php if ($slNoel): /* Noel teması (geçici) — includes/sunline/noel.php */ ?>
+<link href="<?= ASSETS_URL ?>css/noel.css?v=<?= SL_ASSET_VER ?>" rel="stylesheet">
+<script src="<?= ASSETS_URL ?>js/noel.js?v=<?= SL_ASSET_VER ?>" defer></script>
+<?php endif; ?>
 <?php if (!empty($preloadImage)): ?>
 <link rel="preload" as="image" href="<?= e($preloadImage) ?>" fetchpriority="high">
 <?php endif; ?>
