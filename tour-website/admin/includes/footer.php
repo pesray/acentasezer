@@ -214,6 +214,68 @@ $(document).ready(function() {
 });
 </script>
 
+<script>
+// ── Telefonda geniş tablolar kart görünümü (table.mobil-kart) ──────────────────
+// Her hücreye başlıktaki sütun adını data-label olarak yazar; görünüm panel-tema.css'te (yalnız ≤767 px).
+// Tablo ayarları: data-mk-baslik="N" (kart başlığı sütunu, varsayılan 0), data-mk-alt="2,3" (etiket üstte,
+// içerik altta), data-mk-sec="0" (seçim kutusu sağ üstte), data-mk-gizle="0" (telefonda gizle).
+// Yalnız görünüm: tablonun içeriği, satırları ve düğmeleri değişmez.
+(function () {
+    function liste(s) { return (s || '').split(',').filter(function (x) { return x !== ''; }).map(Number); }
+    function etiketle(tablo) {
+        var basliklar = [];
+        var bas = tablo.tHead && tablo.tHead.rows.length ? tablo.tHead.rows[tablo.tHead.rows.length - 1] : null;
+        if (bas) {
+            for (var i = 0; i < bas.cells.length; i++) {
+                var metin = bas.cells[i].textContent.replace(/\s+/g, ' ').trim();
+                for (var k = 0; k < (bas.cells[i].colSpan || 1); k++) basliklar.push(metin);
+            }
+        }
+        var sutunSay = basliklar.length;
+        var baslikSutun = tablo.hasAttribute('data-mk-baslik') ? parseInt(tablo.getAttribute('data-mk-baslik'), 10) : 0;
+        var alt = liste(tablo.getAttribute('data-mk-alt')), sec = liste(tablo.getAttribute('data-mk-sec')), gizle = liste(tablo.getAttribute('data-mk-gizle'));
+        var govdeler = [].slice.call(tablo.tBodies);
+        if (tablo.tFoot) govdeler.push(tablo.tFoot);
+        govdeler.forEach(function (g) {
+            [].forEach.call(g.rows, function (tr) {
+                var sutun = 0;
+                [].forEach.call(tr.cells, function (td) {
+                    var span = td.colSpan || 1;
+                    if (sutunSay > 1 && span >= sutunSay) {
+                        td.classList.add('mk-tam');
+                    } else {
+                        if (!td.hasAttribute('data-label') || td.hasAttribute('data-mk-oto')) {
+                            td.setAttribute('data-label', basliklar[sutun] || '');
+                            td.setAttribute('data-mk-oto', '');
+                        }
+                        td.classList.toggle('mk-baslik', sutun === baslikSutun);
+                        td.classList.toggle('mk-alt', alt.indexOf(sutun) > -1 || !!td.querySelector('input:not([type=checkbox]):not([type=radio]):not([type=hidden]), textarea, select'));
+                        td.classList.toggle('mk-sec', sec.indexOf(sutun) > -1);
+                        td.classList.toggle('mk-gizle', gizle.indexOf(sutun) > -1);
+                    }
+                    sutun += span;
+                });
+            });
+        });
+    }
+    function hepsi() {
+        document.querySelectorAll('table.mobil-kart').forEach(function (t) {
+            etiketle(t);
+            // Satır eklenir/değişirse (ör. sayfa içi güncelleme) yeniden etiketle
+            if (!t.__mkGozcu && window.MutationObserver) {
+                var bekle = null;
+                t.__mkGozcu = new MutationObserver(function () {
+                    clearTimeout(bekle);
+                    bekle = setTimeout(function () { etiketle(t); }, 50);
+                });
+                t.__mkGozcu.observe(t, { childList: true, subtree: true });
+            }
+        });
+    }
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', hepsi); else hepsi();
+})();
+</script>
+
 <?php if (isset($extraJs)): ?>
 <?= $extraJs ?>
 <?php endif; ?>

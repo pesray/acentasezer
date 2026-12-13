@@ -40,7 +40,7 @@ require_once __DIR__ . '/includes/header.php';
         </div>
         <?php else: ?>
         <div class="table-responsive">
-            <table class="table table-hover">
+            <table class="table table-hover mobil-kart" data-mk-baslik="1" data-mk-gizle="0" data-mk-alt="2">
                 <thead>
                     <tr>
                         <th width="80">Şablon</th>

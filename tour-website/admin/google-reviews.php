@@ -262,7 +262,7 @@ document.getElementById('grAgo').addEventListener('change', function () {
 </ul>
 
 <div class="card"><div class="table-responsive">
-<table class="table table-hover align-middle mb-0">
+<table class="table table-hover align-middle mb-0 mobil-kart" data-mk-baslik="1" data-mk-alt="2">
   <thead><tr><th style="width:64px">Sıra</th><th>Yazar</th><th>Yorum</th><th>Dil</th><th>Tarih</th><th class="text-center">Sitede</th><th class="text-end">İşlem</th></tr></thead>
   <tbody>
   <?php if (!$rows): ?>

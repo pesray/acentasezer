@@ -282,9 +282,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $db->beginTransaction();
             
             if ($id) {
+                // "İçerik" (content) bu formda alan olarak YOK: formdan gelmediyse veritabanındaki içerik korunur
+                // (önceden her kayıtta boşla eziliyordu; elle/başka yoldan eklenen içerik silinirdi).
+                $varsayilanIcerikVar = array_key_exists('content', $translations[$defaultLang['code']] ?? []) ? 1 : 0;
                 $stmt = $db->prepare("
-                    UPDATE destinations SET 
-                        title = ?, slug = ?, description = ?, content = ?, location = ?,
+                    UPDATE destinations SET
+                        title = ?, slug = ?, description = ?, content = IF(? = 1, ?, content), location = ?,
                         starting_price = ?, badge = ?, image = ?,
                         is_featured = ?, meta_title = ?, meta_description = ?, status = ?, sort_order = ?
                     WHERE id = ?
@@ -292,6 +295,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $stmt->execute([
                     $defaultTitle, $defaultSlug,
                     $translations[$defaultLang['code']]['description'] ?? '',
+                    $varsayilanIcerikVar,
                     $translations[$defaultLang['code']]['content'] ?? '',
                     $location, $startingPrice, $badge, $image, $isFeatured,
                     $translations[$defaultLang['code']]['meta_title'] ?? '',
@@ -319,19 +323,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             // Çevirileri kaydet (varsayılan dil dahil tüm diller için)
             foreach ($translations as $langCode => $trans) {
                 if (empty($trans['title'])) continue;
-                
+
+                // content formda yoksa (şu an hiç yok) mevcut çevirinin içeriği korunur; yeni satırda boş başlar
+                $icerikVar = array_key_exists('content', $trans) ? 1 : 0;
                 $stmt = $db->prepare("
                     INSERT INTO destination_translations (destination_id, language_code, title, slug, from_location, to_location, description, content, meta_title, meta_description)
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                    ON DUPLICATE KEY UPDATE 
+                    ON DUPLICATE KEY UPDATE
                         title = VALUES(title), slug = VALUES(slug), from_location = VALUES(from_location), to_location = VALUES(to_location),
-                        description = VALUES(description), content = VALUES(content), meta_title = VALUES(meta_title), meta_description = VALUES(meta_description)
+                        description = VALUES(description), content = IF(? = 1, VALUES(content), content), meta_title = VALUES(meta_title), meta_description = VALUES(meta_description)
                 ");
                 $stmt->execute([
                     $destId, $langCode, $trans['title'], $trans['slug'] ?? '',
                     $trans['from_location'] ?? '', $trans['to_location'] ?? '',
                     $trans['description'] ?? '', $trans['content'] ?? '',
-                    $trans['meta_title'] ?? '', $trans['meta_description'] ?? ''
+                    $trans['meta_title'] ?? '', $trans['meta_description'] ?? '',
+                    $icerikVar
                 ]);
             }
             
@@ -509,14 +516,15 @@ try {
                             $trans = $editTranslations[$lang['code']] ?? [];
                             $isDefault = $lang['is_default'];
                             if ($isDefault && $editData) {
-                                $trans = [
-                                    'title' => $editData['title'],
-                                    'slug' => $editData['slug'],
-                                    'description' => $editData['description'],
-                                    'content' => $editData['content'],
-                                    'meta_title' => $editData['meta_title'],
-                                    'meta_description' => $editData['meta_description']
-                                ];
+                                // Site varsayılan dil (TR) metnini destination_translations'tan okur; ana tablodaki kopya eski
+                                // kalabiliyor (ör. karşılama metni yalnız çeviride güncellendi). Önce çeviri, boşsa ana tablo —
+                                // önceden ana tablo gösterilip kaydedilince çevirideki güncel metin eskisiyle eziliyordu;
+                                // TR Nereden/Nereye de hiç gösterilmediği için her kayıtta boşalıyordu.
+                                foreach (['title', 'slug', 'description', 'content', 'meta_title', 'meta_description'] as $alan) {
+                                    if (!isset($trans[$alan]) || trim((string)$trans[$alan]) === '') {
+                                        $trans[$alan] = $editData[$alan];
+                                    }
+                                }
                             }
                         ?>
                         <div class="tab-pane fade <?= $i === 0 ? 'show active' : '' ?>" id="lang-<?= $lang['code'] ?>">

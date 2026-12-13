@@ -58,7 +58,7 @@ require_once __DIR__ . '/includes/header.php';
         </div>
         <?php else: ?>
         <div class="table-responsive">
-            <table id="deletedBookingsTable" class="table table-hover align-middle">
+            <table id="deletedBookingsTable" class="table table-hover align-middle mobil-kart" data-mk-baslik="1" data-mk-sec="0" data-mk-alt="2,3,4,5">
                 <thead>
                     <tr>
                         <th width="40">

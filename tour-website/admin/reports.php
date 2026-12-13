@@ -102,7 +102,7 @@ rp_ust('genel');
     </div>
     <div class="card-body">
         <div class="table-responsive">
-            <table class="table rp-table rp-ozet mb-2" id="rpOzet">
+            <table class="table rp-table rp-ozet mb-2 mobil-kart" id="rpOzet">
                 <thead class="table-light">
                     <tr>
                         <th>Para birimi</th>
@@ -182,7 +182,7 @@ rp_ust('genel');
                     <div class="text-center text-body-secondary py-4">Bu para biriminde transfer yok.</div>
                     <?php else: ?>
                     <div class="table-responsive">
-                        <table class="table table-hover rp-table mb-0 rp-aylik" data-pb="<?= e($pb) ?>">
+                        <table class="table table-hover rp-table mb-0 rp-aylik mobil-kart" data-pb="<?= e($pb) ?>">
                             <thead class="table-light">
                                 <tr>
                                     <th>Ay</th>
@@ -228,7 +228,7 @@ rp_ust('genel');
                     <div class="text-center text-body-secondary py-4">Bu para biriminde transfer yok.</div>
                     <?php else: ?>
                     <div class="table-responsive">
-                        <table class="table table-hover rp-table mb-0">
+                        <table class="table table-hover rp-table mb-0 mobil-kart">
                             <thead class="table-light">
                                 <tr>
                                     <th>Tür</th>

@@ -750,6 +750,88 @@ table.dataTable > tbody > tr.child ul.custom-dtr-details > li.dtr-info-full {
     </style>
 
     <?php $viewClass = 'view-' . $view; ?>
+    <?php
+    if (!function_exists('rz_satir_ayristir')) {
+        /**
+         * Rezervasyon tablosu hızlandırma (2026-12-13). Satırlar AYNI şablondan üretilir; tarayıcıya 1.400+ hazır <tr>
+         * yerine veri (JSON) olarak gider ve DataTables yalnız ekrandaki sayfanın satırlarını kurar (deferRender).
+         * Görünen satır HTML'i, tarih sıralaması (data-order), otel araması (data-search) ve filtreler aynı kalır.
+         * Her satır ayrı ayrı ayrıştırılır (bellek az). En ufak şüphede null → sayfa eski usul (hazır <tr>) çalışır.
+         */
+        function rz_satir_ayristir(string $html): ?array {
+            $temiz = preg_replace('~<!--.*?-->~s', '', $html);
+            if (!is_string($temiz)) return null;
+            if (preg_match_all('~<tr\b~i', $temiz) !== 1 || !preg_match('~<tr\b([^>]*)>(.*)</tr>~s', $temiz, $tr)) return null;
+            $tdSay = preg_match_all('~<td\b~i', $tr[2]);
+            if (!$tdSay || !preg_match_all('~<td\b([^>]*)>(.*?)</td>~s', $tr[2], $tds, PREG_SET_ORDER) || count($tds) !== $tdSay) {
+                return null;
+            }
+            $hucre = [];
+            $oz = [];
+            foreach ($tds as $td) {
+                // Yalnız etiketler arasındaki boşluk/satır sonu tek boşluğa iner (ekranda aynı görünür; veri yarı yarıya küçülür)
+                $h = preg_replace(['~>\s+<~', '~^\s+~', '~\s+$~'], ['> <', ' ', ' '], $td[2]);
+                if (!is_string($h)) return null;
+                $hucre[] = $h;
+                $a = null;
+                if (preg_match_all('~([\w:-]+)\s*=\s*"([^"]*)"~', $td[1], $at, PREG_SET_ORDER)) {
+                    $a = [];
+                    foreach ($at as $x) $a[$x[1]] = html_entity_decode($x[2], ENT_QUOTES | ENT_HTML5, 'UTF-8');
+                }
+                $oz[] = $a;
+            }
+            // İş yapıldı / Dışarıya verildi ilk hali (henüz ekrana çizilmemiş satırlar için durum filtresi bunu kullanır)
+            $k = 0;
+            $o = 0;
+            if (preg_match_all('~<input\b[^>]*>~i', $tr[2], $inp)) {
+                foreach ($inp[0] as $etiket) {
+                    $isaretli = (bool)preg_match('~\schecked(?=[\s>/=])~i', $etiket);
+                    if ($isaretli && strpos($etiket, 'data-field="is_completed"') !== false) $k = 1;
+                    if ($isaretli && strpos($etiket, 'data-field="is_outsourced"') !== false) $o = 1;
+                }
+            }
+            $trSinif = preg_match('~\bclass\s*=\s*"([^"]*)"~', $tr[1], $m) ? html_entity_decode($m[1], ENT_QUOTES | ENT_HTML5, 'UTF-8') : '';
+            return ['t' => $trSinif, 'c' => $hucre, 'a' => $oz, 'k' => $k, 'o' => $o];
+        }
+
+        /**
+         * Tek satır → JSON parçası (sunucu belleği az kalsın diye satırlar dizi olarak tutulmaz, metin olarak eklenir).
+         * $sutun: ilk satırın hücre sayısı; sonraki satırlar aynı olmalı. Sorun varsa null (eski usul).
+         */
+        function rz_satir_parca(string $html, ?int &$sutun): ?string {
+            $r = rz_satir_ayristir($html);
+            if ($r === null || ($sutun !== null && count($r['c']) !== $sutun)) return null;
+            $j = json_encode($r, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+            if (!is_string($j)) return null;
+            // <script içindeki veri: "/" zaten "\/" (→ "</script" oluşamaz); "<!--" ve "<script" de kaçışlı yazılır
+            $j = preg_replace_callback('~<(?=!--|script)~i', function () { return '<'; }, $j);
+            if (!is_string($j)) return null;
+            $sutun = count($r['c']);
+            return $j;
+        }
+
+        /** Beklenmeyen durumda (bir satır ayrıştırılamadı): o ana kadarki satırları eski usul <tr> olarak geri yazar. */
+        function rz_parca_html(string $parca): string {
+            if ($parca === '') return '';
+            $satirlar = json_decode('[' . $parca . ']', true);
+            if (!is_array($satirlar)) return '';
+            $out = '';
+            foreach ($satirlar as $r) {
+                $out .= '<tr class="' . htmlspecialchars((string)$r['t'], ENT_QUOTES, 'UTF-8') . '">';
+                foreach ($r['c'] as $i => $h) {
+                    $oz = '';
+                    if (!empty($r['a'][$i]) && is_array($r['a'][$i])) {
+                        foreach ($r['a'][$i] as $k => $v) $oz .= ' ' . $k . '="' . htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8') . '"';
+                    }
+                    $out .= '<td' . $oz . '>' . $h . '</td>';
+                }
+                $out .= '</tr>';
+            }
+            return $out;
+        }
+    }
+    $rzJson = null;
+    ?>
     <div class="<?= $viewClass ?>">
     <div class="table-responsive">
 
@@ -774,7 +856,8 @@ table.dataTable > tbody > tr.child ul.custom-dtr-details > li.dtr-info-full {
             </tr>
         </thead>
         <tbody>
-            <?php foreach ($allBookings as $b):
+            <?php $rzParca = ''; $rzSay = 0; $rzSutun = null; $rzTamam = true; // satırlar veri olarak gidecek (rz_satir_parca) ?>
+            <?php foreach ($allBookings as $b): ob_start();
                 $isInter  = !empty($b['is_inter_transfer']) || ($b['booking_direction'] ?? '') === 'inter_transfer';
                 $dir      = $b['booking_direction'] ?? 'outbound';
                 $dirLabel = $isInter ? ['Ara Transfer', 'danger'] : ($directionLabels[$dir] ?? ['Arrival','primary']);
@@ -923,7 +1006,28 @@ table.dataTable > tbody > tr.child ul.custom-dtr-details > li.dtr-info-full {
                     </div>
                 </td>
             </tr>
-            <?php endforeach; ?>
+            <?php
+                // Satır satır veriye çevrilir (sunucu belleği az kalır). Bir satır bile ayrıştırılamazsa
+                // o ana kadarkiler <tr> olarak geri yazılır ve tablo eski usul (hazır satırlarla) devam eder.
+                $rzTek = (string)ob_get_clean();
+                if ($rzTamam) {
+                    $rzJ = rz_satir_parca($rzTek, $rzSutun);
+                    if ($rzJ !== null) {
+                        $rzParca .= ($rzSay++ ? ',' : '') . $rzJ;
+                    } else {
+                        $rzTamam = false;
+                        echo rz_parca_html($rzParca);
+                        $rzParca = '';
+                        echo $rzTek;
+                    }
+                } else {
+                    echo $rzTek;
+                }
+            endforeach; ?>
+            <?php
+            $rzJson = ($rzTamam && $rzSay > 0) ? $rzParca : null; // null → satırlar zaten yukarıda <tr> olarak yazıldı
+            unset($rzParca, $rzTek, $rzJ);
+            ?>
         </tbody>
     </table>
 
@@ -954,7 +1058,8 @@ table.dataTable > tbody > tr.child ul.custom-dtr-details > li.dtr-info-full {
             </tr>
         </thead>
         <tbody>
-            <?php foreach ($allBookings as $b):
+            <?php $rzParca = ''; $rzSay = 0; $rzSutun = null; $rzTamam = true; // satırlar veri olarak gidecek (rz_satir_parca) ?>
+            <?php foreach ($allBookings as $b): ob_start();
                 $isInter  = !empty($b['is_inter_transfer']) || ($b['booking_direction'] ?? '') === 'inter_transfer';
                 $dir      = $b['booking_direction'] ?? 'outbound';
                 $dirLabel = $isInter ? ['Ara Transfer', 'danger'] : ($directionLabels[$dir] ?? ['Arrival','primary']);
@@ -1122,18 +1227,59 @@ table.dataTable > tbody > tr.child ul.custom-dtr-details > li.dtr-info-full {
                     </div>
                 </td>
             </tr>
-            <?php endforeach; ?>
+            <?php
+                // Satır satır veriye çevrilir (sunucu belleği az kalır). Bir satır bile ayrıştırılamazsa
+                // o ana kadarkiler <tr> olarak geri yazılır ve tablo eski usul (hazır satırlarla) devam eder.
+                $rzTek = (string)ob_get_clean();
+                if ($rzTamam) {
+                    $rzJ = rz_satir_parca($rzTek, $rzSutun);
+                    if ($rzJ !== null) {
+                        $rzParca .= ($rzSay++ ? ',' : '') . $rzJ;
+                    } else {
+                        $rzTamam = false;
+                        echo rz_parca_html($rzParca);
+                        $rzParca = '';
+                        echo $rzTek;
+                    }
+                } else {
+                    echo $rzTek;
+                }
+            endforeach; ?>
+            <?php
+            $rzJson = ($rzTamam && $rzSay > 0) ? $rzParca : null; // null → satırlar zaten yukarıda <tr> olarak yazıldı
+            unset($rzParca, $rzTek, $rzJ);
+            ?>
         </tbody>
     </table>
     <?php endif; ?>
 
+    <?php if ($rzJson !== null): ?>
+    <!-- Rezervasyon satırları (veri): tablo yalnız ekrandaki sayfayı kurar → sayfa çok daha hızlı açılır -->
+    <script>window.RZ_SATIRLAR = [<?= $rzJson ?>];</script>
+    <?php endif; ?>
     <!-- Tablo hazırlanırken görünür; DataTables hazır olunca CSS ile kendiliğinden gizlenir -->
     <div class="rz-yukleniyor" role="status"><span class="spinner-border spinner-border-sm" aria-hidden="true"></span>Rezervasyonlar yükleniyor…</div>
     <script>
     /* Güvenlik: tablo 12 sn içinde hazırlanamazsa (ör. internet kütüphanesi yüklenemedi) satırları ham haliyle göster */
     setTimeout(function () {
         var t = document.getElementById('bookingsTable');
-        if (t && t.parentNode && t.parentNode.classList && t.parentNode.classList.contains('table-responsive')) t.classList.add('rz-goster');
+        if (t && t.parentNode && t.parentNode.classList && t.parentNode.classList.contains('table-responsive')) {
+            // Satırlar veri olarak geldiyse önce tabloya yaz (eskiden hazır gelirdi)
+            var veri = window.RZ_SATIRLAR, tb = t.tBodies[0];
+            if (Array.isArray(veri) && tb && !tb.rows.length) {
+                veri.forEach(function (r) {
+                    var tr = tb.insertRow();
+                    if (r.t) tr.className = r.t;
+                    r.c.forEach(function (html, i) {
+                        var td = tr.insertCell();
+                        td.innerHTML = html;
+                        var a = r.a[i];
+                        if (a) Object.keys(a).forEach(function (k) { td.setAttribute(k, a[k]); });
+                    });
+                });
+            }
+            t.classList.add('rz-goster');
+        }
     }, 12000);
     </script>
 
@@ -2352,7 +2498,62 @@ const currentView = '<?= $view ?>';
 
 <script>
 $(document).ready(function() {
-    var table = window.bookingsTable = $('#bookingsTable').DataTable({
+    // Hızlı açılış (2026-12-13): satırlar window.RZ_SATIRLAR'da veri olarak gelir; DataTables yalnız ekrandaki
+    // sayfanın satırlarını kurar (deferRender). Hücre HTML'i, tarih sıralaması (data-order) ve otel araması
+    // (data-search) eskisiyle aynı. Veri yoksa / sütun sayısı tutmazsa eski usul (tablodaki hazır satırlar).
+    var rzEk = {};
+    (function () {
+        var veri = window.RZ_SATIRLAR;
+        var sutunSay = $('#bookingsTable thead th').length;
+        if (!Array.isArray(veri) || !sutunSay) return;
+        for (var i = 0; i < veri.length; i++) {
+            if (!veri[i] || !veri[i].c || veri[i].c.length !== sutunSay) {
+                // Beklenmeyen durum: satırları tabloya yazıp eski usul devam et (hiçbir şey kaybolmasın)
+                var tb = document.querySelector('#bookingsTable tbody');
+                veri.forEach(function (r) {
+                    var tr = tb.insertRow();
+                    if (r.t) tr.className = r.t;
+                    r.c.forEach(function (html, j) {
+                        var td = tr.insertCell();
+                        td.innerHTML = html;
+                        var a = r.a[j];
+                        if (a) Object.keys(a).forEach(function (k) { td.setAttribute(k, a[k]); });
+                    });
+                });
+                return;
+            }
+        }
+        var sutunlar = [];
+        for (var s = 0; s < sutunSay; s++) {
+            sutunlar.push({
+                data: (function (j) {
+                    return function (row, type) {
+                        var a = row.a[j];
+                        if (a) {
+                            if ((type === 'sort' || type === 'type') && a['data-order'] !== undefined) return a['data-order'];
+                            if (type === 'filter' && a['data-search'] !== undefined) return a['data-search'];
+                        }
+                        return row.c[j];
+                    };
+                })(s)
+            });
+        }
+        rzEk = {
+            data: veri,
+            deferRender: true,
+            columns: sutunlar,
+            createdRow: function (tr, row) {
+                if (row.t) tr.className = row.t;
+                for (var j = 0; j < row.a.length; j++) {
+                    var a = row.a[j];
+                    if (!a || !tr.cells[j]) continue;
+                    for (var k in a) tr.cells[j].setAttribute(k, a[k]);
+                }
+            }
+        };
+    })();
+
+    var table = window.bookingsTable = $('#bookingsTable').DataTable($.extend({
         // Türkçe metinler sayfada (assets/js/dt-tr.js); yoksa eskisi gibi internetten
         language: window.DT_TR || {
             url: 'https://cdn.datatables.net/plug-ins/1.13.6/i18n/tr.json'
@@ -2399,7 +2600,7 @@ $(document).ready(function() {
                 }
             }
         }
-    });
+    }, rzEk));
 
     // Accordion: bir satır açılınca diğer açık satırları kapat
     $('#bookingsTable tbody').on('click', 'td.dtr-control', function() {
@@ -2444,8 +2645,17 @@ $(document).ready(function() {
         const fs = $('#filter-status').val();
         if (fs) {
             var rowNode = settings.aoData[dataIndex].nTr;
-            var isCompleted = $(rowNode).find('input[data-field="is_completed"]').is(':checked');
-            var isOutsourced = $(rowNode).find('input[data-field="is_outsourced"]').is(':checked');
+            var isCompleted, isOutsourced;
+            if (rowNode) {
+                // Ekrana çizilmiş satır: kutunun o anki hali (eskisi gibi)
+                isCompleted = $(rowNode).find('input[data-field="is_completed"]').is(':checked');
+                isOutsourced = $(rowNode).find('input[data-field="is_outsourced"]').is(':checked');
+            } else {
+                // Henüz çizilmemiş satır (veriden açılış): sunucudan gelen ilk hal
+                var rzSatir = settings.aoData[dataIndex]._aData || {};
+                isCompleted = !!rzSatir.k;
+                isOutsourced = !!rzSatir.o;
+            }
             if (fs === 'yapilmadi') {
                 if (isCompleted || isOutsourced) return false;
             } else if (fs === 'is_yapildi') {

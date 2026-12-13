@@ -177,7 +177,7 @@ rp_ust('sofor', $soforler, $soforSecili);
     </div>
     <div class="card-body">
         <div class="table-responsive">
-            <table class="table table-hover rp-table rp-ozet mb-2" id="rpSoforOzet">
+            <table class="table table-hover rp-table rp-ozet mb-2 mobil-kart" id="rpSoforOzet">
                 <thead class="table-light">
                     <tr>
                         <th>Şoför</th>
@@ -256,7 +256,7 @@ rp_ust('sofor', $soforler, $soforSecili);
                 <div class="card-header bg-white py-3"><h6 class="mb-0 fw-bold"><i class="bi bi-person-lines-fill me-2"></i>Şoförlere göre <span class="text-body-secondary fw-normal">· <?= e($isimPb) ?></span></h6></div>
                 <div class="card-body">
                     <div class="table-responsive">
-                        <table class="table table-hover rp-table mb-0 rp-sofor-pb" data-pb="<?= e($pb) ?>">
+                        <table class="table table-hover rp-table mb-0 rp-sofor-pb mobil-kart" data-pb="<?= e($pb) ?>">
                             <thead class="table-light">
                                 <tr>
                                     <th>Şoför</th>
@@ -306,7 +306,7 @@ rp_ust('sofor', $soforler, $soforSecili);
                     <div class="text-center text-body-secondary py-4">Bu para biriminde tamamlanan iş yok.</div>
                     <?php else: ?>
                     <div class="table-responsive">
-                        <table class="table table-hover rp-table mb-0 rp-sofor-aylik" data-pb="<?= e($pb) ?>">
+                        <table class="table table-hover rp-table mb-0 rp-sofor-aylik mobil-kart" data-pb="<?= e($pb) ?>">
                             <thead class="table-light">
                                 <tr>
                                     <th>Ay</th>

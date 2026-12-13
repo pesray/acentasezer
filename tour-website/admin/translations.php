@@ -205,7 +205,7 @@ require_once __DIR__ . '/includes/header.php';
     <?php if ($activeGroup && isset($grouped[$activeGroup])): ?>
     <div class="card" style="border-radius:12px;overflow:hidden;">
         <div class="table-responsive" style="max-height:65vh;overflow-y:auto;">
-            <table class="trans-table">
+            <table class="trans-table mobil-kart" data-mk-baslik="0">
                 <thead>
                     <tr>
                         <th style="width:180px;">Anahtar</th>
