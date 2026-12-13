@@ -21,6 +21,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (empty($username) || empty($password)) {
         $error = 'Kullanıcı adı ve şifre gereklidir.';
     } elseif (adminLogin($username, $password)) {
+        // "Beni hatırla": bu cihazda 30 gün şifre sormadan aç (auth.php > adminHatirlaOlustur)
+        if (!empty($_POST['hatirla'])) adminHatirlaOlustur((int)$_SESSION['admin_id']);
         header('Location: ' . ADMIN_URL . '/index.php');
         exit;
     } else {
@@ -138,6 +140,12 @@ if ($girisLogo === '') {
             font-weight: 600;
             border-radius: 10px;
         }
+        .giris-hatirla { font-size: .9rem; color: var(--g-yazi); }
+        .giris-hatirla .form-check-input { cursor: pointer; border-color: #b8c3d1; }
+        .giris-hatirla .form-check-input:checked { background-color: var(--g-logo-lacivert); border-color: var(--g-logo-lacivert); }
+        .giris-hatirla .form-check-input:focus { box-shadow: 0 0 0 .2rem rgba(0, 58, 99, .14); border-color: var(--g-logo-lacivert); }
+        .giris-hatirla .form-check-label { cursor: pointer; user-select: none; }
+        .giris-hatirla .form-check-label span { color: var(--g-soluk); font-size: .8rem; }
         .giris-don { color: var(--g-soluk); font-size: .9rem; text-decoration: none; }
         .giris-don:hover { color: var(--g-logo-lacivert); }
         .giris-alt-yazi { margin-top: 1.25rem; font-size: .75rem; color: rgba(226, 232, 240, .6); text-align: center; }
@@ -168,9 +176,14 @@ if ($girisLogo === '') {
             <label for="username"><i class="bi bi-person me-2"></i>Kullanıcı Adı veya E-posta</label>
         </div>
 
-        <div class="form-floating mb-4">
+        <div class="form-floating mb-3">
             <input type="password" class="form-control" id="password" name="password" placeholder="Şifre" autocomplete="current-password" required>
             <label for="password"><i class="bi bi-lock me-2"></i>Şifre</label>
+        </div>
+
+        <div class="form-check giris-hatirla mb-4">
+            <input class="form-check-input" type="checkbox" id="hatirla" name="hatirla" value="1"<?= !empty($_POST['hatirla']) ? ' checked' : '' ?>>
+            <label class="form-check-label" for="hatirla">Beni hatırla <span>(bu cihazda 30 gün)</span></label>
         </div>
 
         <button type="submit" class="btn btn-giris w-100">

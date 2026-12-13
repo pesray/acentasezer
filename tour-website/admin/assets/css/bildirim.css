@@ -1,0 +1,116 @@
+/* Panel bildirimleri: üst çubuktaki 🔔, sol menü sayısı, yeni rezervasyon uyarısı (admin/assets/js/bildirim.js) */
+
+/* Zil üstündeki kırmızı sayı */
+.topbar-icon-btn.bl-zil-btn { position: relative; }
+.bl-zil-sayi {
+    position: absolute;
+    top: -6px; right: -6px;
+    min-width: 19px; height: 19px;
+    padding: 0 5px;
+    border-radius: 10px;
+    background: #ef4444;
+    color: #fff;
+    font-size: .66rem;
+    font-weight: 700;
+    line-height: 19px;
+    text-align: center;
+    border: 2px solid var(--sidebar-bg, #fff);
+    box-sizing: content-box;
+    pointer-events: none;
+}
+.bl-zil-sayi[hidden] { display: none; }
+
+/* Sol menüde Rezervasyonlar yanındaki sayı */
+.nav-link-badge.bl-menu-sayi { background: #ef4444; margin-right: .35rem; }
+.nav-link-badge.bl-menu-sayi[hidden] { display: none; }
+
+/* Zil menüsü */
+.bl-menu {
+    width: 340px;
+    max-width: calc(100vw - 16px);
+    padding: 0;
+    border-radius: 12px;
+    border: 1px solid var(--sidebar-border, #e9ecef);
+    overflow: hidden;
+}
+.bl-menu-baslik {
+    display: flex; align-items: center; justify-content: space-between; gap: .5rem;
+    padding: .7rem .9rem;
+    font-weight: 600; font-size: .85rem;
+    border-bottom: 1px solid var(--sidebar-border, #e9ecef);
+}
+.bl-menu-baslik a { font-size: .75rem; font-weight: 500; text-decoration: none; }
+.bl-liste { max-height: 320px; overflow-y: auto; }
+.bl-oge {
+    display: flex; flex-direction: column; gap: 2px;
+    padding: .6rem .9rem;
+    text-decoration: none;
+    color: var(--text-base, #1f2937);
+    border-bottom: 1px solid var(--sidebar-border, #e9ecef);
+}
+.bl-oge:last-child { border-bottom: 0; }
+.bl-oge:hover { background: var(--hover-bg, #f3f4f6); color: var(--text-base, #1f2937); }
+.bl-oge-ust { display: flex; align-items: center; gap: .4rem; font-size: .8rem; }
+.bl-oge-ust strong { font-weight: 700; letter-spacing: .01em; }
+.bl-etiket {
+    font-size: .64rem; font-weight: 600;
+    padding: 1px 6px; border-radius: 6px;
+    background: rgba(245, 158, 11, .16); color: #b45309;
+}
+[data-bs-theme="dark"] .bl-etiket { color: #fbbf24; }
+.bl-once { margin-left: auto; font-size: .68rem; color: var(--text-muted, #6b7280); white-space: nowrap; }
+.bl-oge-ad, .bl-oge-rota { font-size: .76rem; color: var(--text-muted, #6b7280); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bl-oge-ad { color: var(--text-base, #1f2937); }
+.bl-bos { padding: 1.1rem .9rem; font-size: .8rem; color: var(--text-muted, #6b7280); text-align: center; }
+.bl-bos i { color: #16a34a; margin-right: .25rem; }
+
+.bl-cihaz-alan {
+    padding: .75rem .9rem .8rem;
+    background: var(--hover-bg, #f3f4f6);
+    border-top: 1px solid var(--sidebar-border, #e9ecef);
+}
+.bl-cihaz-baslik { font-size: .68rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--text-muted, #6b7280); margin-bottom: .45rem; }
+.bl-not { font-size: .74rem; color: var(--text-muted, #6b7280); margin: .45rem 0 0; line-height: 1.4; }
+.bl-acik { font-size: .8rem; font-weight: 600; color: #16a34a; margin: 0 0 .45rem; }
+.bl-dugmeler { display: flex; gap: .4rem; }
+.bl-dugmeler .btn { flex: 1; }
+.bl-ses { display: flex; align-items: center; gap: .4rem; margin: .6rem 0 0; padding-left: 0; min-height: 0; font-size: .76rem; color: var(--text-base, #1f2937); }
+.bl-ses .form-check-input { margin: 0; float: none; cursor: pointer; }
+.bl-mesaj { font-size: .74rem; margin-top: .4rem; }
+.bl-mesaj:empty { display: none; }
+.bl-mesaj-ok { color: #16a34a; }
+.bl-mesaj-hata { color: #dc2626; }
+
+/* Panel açıkken yeni rezervasyon uyarısı (sağ alt) */
+#blUyarilar {
+    position: fixed;
+    right: 16px; bottom: 16px;
+    z-index: 1090;
+    display: flex; flex-direction: column; gap: 8px;
+    max-width: calc(100vw - 32px);
+}
+.bl-uyari {
+    display: flex; align-items: center; gap: .7rem;
+    width: 360px; max-width: 100%;
+    padding: .75rem .85rem;
+    background: var(--sidebar-bg, #fff);
+    color: var(--text-base, #1f2937);
+    border: 1px solid var(--sidebar-border, #e9ecef);
+    border-left: 4px solid #f59e0b;
+    border-radius: 12px;
+    box-shadow: 0 12px 32px rgba(2, 8, 23, .18);
+    animation: bl-gel .25s ease-out;
+    transition: opacity .35s, transform .35s;
+}
+.bl-uyari.bl-gidiyor { opacity: 0; transform: translateY(8px); }
+.bl-uyari-ikon { font-size: 1.3rem; color: #f59e0b; }
+.bl-uyari-metin { display: flex; flex-direction: column; min-width: 0; flex: 1; font-size: .78rem; color: var(--text-muted, #6b7280); }
+.bl-uyari-metin strong { font-size: .86rem; color: var(--text-base, #1f2937); }
+.bl-uyari-metin span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bl-uyari .btn-close { font-size: .6rem; }
+@keyframes bl-gel { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+
+@media (max-width: 575.98px) {
+    #blUyarilar { left: 8px; right: 8px; bottom: 8px; max-width: none; }
+    .bl-uyari { width: auto; }
+}

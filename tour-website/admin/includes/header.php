@@ -45,6 +45,17 @@ $panelIkon = SITE_URL . '/android-chrome-192x192.png';
 // Panel teması (Kurumsal Lacivert) — yalnız görünüm; sürüm = dosya tarihi (tarayıcı önbelleği eski CSS'i tutmasın)
 $panelTemaCss = __DIR__ . '/../assets/css/panel-tema.css';
 $panelTemaVer = is_file($panelTemaCss) ? filemtime($panelTemaCss) : 1;
+// Bildirimler (üst çubukta 🔔): onay bekleyen rezervasyon sayısı + cihaz bildirimi. Rezervasyonları yalnız okur.
+require_once __DIR__ . '/bildirim.php';
+$bildirimSayi = 0;
+try {
+    $bildirimSayi = bl_bekleyen_sayi(getDB());
+} catch (Throwable $e) {
+    $bildirimSayi = 0;
+}
+$bildirimSayiMetin = $bildirimSayi > 99 ? '99+' : (string)$bildirimSayi;
+$bildirimCssVer = is_file(__DIR__ . '/../assets/css/bildirim.css') ? filemtime(__DIR__ . '/../assets/css/bildirim.css') : 1;
+$bildirimJsVer  = is_file(__DIR__ . '/../assets/js/bildirim.js') ? filemtime(__DIR__ . '/../assets/js/bildirim.js') : 1;
 
 // Sol menü renk seçenekleri (üst çubuktaki palet düğmesi). Renklerin kendisi panel-tema.css'te;
 // buradaki renk kodu yalnız seçim kutusundaki yuvarlak ve uygulama penceresinin başlık rengi için.
@@ -75,7 +86,7 @@ foreach ($panelRenkler as $renkKod => $renkBilgi) { $panelRenkKodlari[$renkKod] 
     <meta name="apple-mobile-web-app-title" content="Sunline Panel">
     <meta name="apple-mobile-web-app-status-bar-style" content="black">
     <link rel="apple-touch-icon" sizes="180x180" href="<?= SITE_URL ?>/apple-touch-icon.png">
-    <title><?= isset($pageTitle) ? e($pageTitle) . ' — ' : '' ?><?= e($siteName) ?> Yönetim Paneli</title>
+    <title><?= $bildirimSayi > 0 ? '(' . e($bildirimSayiMetin) . ') ' : '' ?><?= isset($pageTitle) ? e($pageTitle) . ' — ' : '' ?><?= e($siteName) ?> Yönetim Paneli</title>
     <script>
         window.ADMIN_URL = '<?= ADMIN_URL ?>';
         // Tema flash'ını önlemek için render öncesi uygula
@@ -802,6 +813,16 @@ foreach ($panelRenkler as $renkKod => $renkBilgi) { $panelRenkKodlari[$renkKod] 
     </style>
     <!-- Panel teması (Kurumsal Lacivert): yukarıdaki temel stillerin ÜZERİNE yalnız renk/görünüm -->
     <link href="<?= ADMIN_URL ?>/assets/css/panel-tema.css?v=<?= (int)$panelTemaVer ?>" rel="stylesheet">
+    <link href="<?= ADMIN_URL ?>/assets/css/bildirim.css?v=<?= (int)$bildirimCssVer ?>" rel="stylesheet">
+    <script>
+        window.PANEL_BILDIRIM = <?= json_encode([
+            'api'    => ADMIN_URL . '/api/bildirim.php',
+            'sw'     => ADMIN_URL . '/sw.js',
+            'kapsam' => ADMIN_URL . '/',
+            'liste'  => ADMIN_URL . '/bookings.php?view=arrival',
+        ], JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP) ?>;
+    </script>
+    <script src="<?= ADMIN_URL ?>/assets/js/bildirim.js?v=<?= (int)$bildirimJsVer ?>" defer></script>
 </head>
 <body class="tema-lacivert sayfa-<?= e(preg_replace('/[^a-z0-9_-]/i', '', $currentPage)) ?>">
 
@@ -867,6 +888,7 @@ foreach ($panelRenkler as $renkKod => $renkBilgi) { $panelRenkKodlari[$renkKod] 
                data-bs-toggle="collapse" role="button" aria-expanded="<?= ($currentPage === 'bookings' || $currentPage === 'deleted_bookings') ? 'true' : 'false' ?>" title="Rezervasyonlar">
                 <i class="bi bi-calendar2-check nav-link-icon"></i>
                 <span class="nav-link-text">Rezervasyonlar</span>
+                <span class="nav-link-badge bl-menu-sayi" data-bildirim-sayi title="Onay bekleyen"<?= $bildirimSayi > 0 ? '' : ' hidden' ?>><?= e($bildirimSayiMetin) ?></span>
                 <i class="bi bi-chevron-down sidebar-chevron"></i>
             </a>
             <div class="collapse <?= ($currentPage === 'bookings' || $currentPage === 'deleted_bookings') ? 'show' : '' ?>" id="bookingsSubmenu">
@@ -1048,6 +1070,25 @@ foreach ($panelRenkler as $renkKod => $renkBilgi) { $panelRenkKodlari[$renkKod] 
                 <i class="bi bi-box-arrow-up-right"></i>
                 <span>Siteyi Görüntüle</span>
             </a>
+            <!-- Bildirimler: onay bekleyen rezervasyonlar + bu cihazda bildirim aç/kapat (admin/assets/js/bildirim.js) -->
+            <div class="dropdown" id="blZil">
+                <button type="button" class="topbar-icon-btn bl-zil-btn" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" title="Bildirimler" aria-label="Bildirimler">
+                    <i class="bi bi-bell"></i>
+                    <span class="bl-zil-sayi" data-bildirim-sayi<?= $bildirimSayi > 0 ? '' : ' hidden' ?>><?= e($bildirimSayiMetin) ?></span>
+                </button>
+                <div class="dropdown-menu dropdown-menu-end shadow bl-menu">
+                    <div class="bl-menu-baslik">
+                        <span>Onay bekleyen rezervasyonlar</span>
+                        <a href="<?= ADMIN_URL ?>/bookings.php?view=arrival">Tümünü gör</a>
+                    </div>
+                    <div class="bl-liste" id="blListe"><div class="bl-bos">Yükleniyor…</div></div>
+                    <div class="bl-cihaz-alan">
+                        <div class="bl-cihaz-baslik">Bu cihaz</div>
+                        <div id="blCihaz"></div>
+                        <div class="bl-mesaj" id="blMesaj" role="status"></div>
+                    </div>
+                </div>
+            </div>
             <!-- Sol menü rengi (seçim bu tarayıcıda hatırlanır; panelin işleyişi değişmez) -->
             <div class="dropdown">
                 <button type="button" id="panelRenkBtn" class="topbar-icon-btn" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" title="Menü rengi" aria-label="Menü rengi">
