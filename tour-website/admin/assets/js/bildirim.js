@@ -1,6 +1,7 @@
 /*
  * Panel bildirimleri (üst çubuktaki 🔔)
- *  - Onay bekleyen rezervasyon sayısı: zil, sol menüdeki Rezervasyonlar, sekme başlığı "(2) …", uygulama simgesi
+ *  - Onay bekleyen rezervasyon sayısı: zil, sol menüdeki Rezervasyonlar, sekme başlığı "(2) …"
+ *  - Uygulama simgesindeki sayı ise WhatsApp gibi görülmemiş bildirim sayısıdır; panel açılınca sıfırlanır (sw.js)
  *  - Panel açıkken yeni web rezervasyonu gelince "ding" + küçük uyarı (30 sn'de bir kontrol)
  *  - "Bu cihazda bildirimleri aç": telefona / bilgisayara bildirim (panel kapalıyken de) — gönderen: cron/bildirim_gonder.php
  * Sunucu: admin/api/bildirim.php. Rezervasyon sayfasının işleyişine karışmaz.
@@ -33,8 +34,23 @@
             els[i].hidden = n <= 0;
         }
         document.title = (n > 0 ? '(' + n + ') ' : '') + temelBaslik;
-        if ('setAppBadge' in navigator) {
-            try { (n > 0 ? navigator.setAppBadge(n) : navigator.clearAppBadge()).catch(bos); } catch (e) {}
+    }
+
+    /* ── Uygulama simgesindeki sayı: WhatsApp gibi "görülmemiş bildirim" ──
+       Bildirim gelince çalışan (sw.js) 1 artırır; panel açık ve önündeyken hepsi görülmüş sayılır:
+       simgedeki sayı sıfırlanır, bildirim alanındaki panel bildirimleri kapanır. (Zildeki sayı = onay bekleyen, ayrı.) */
+    var kayit = null;
+    function goruldu() {
+        if (document.hidden) return;
+        try { if ('clearAppBadge' in navigator) navigator.clearAppBadge().catch(bos); } catch (e) {}
+        if (!kayit) return;
+        if (kayit.getNotifications) {
+            kayit.getNotifications().then(function (l) { l.forEach(function (b) { b.close(); }); }).catch(bos);
+        }
+        if (window.caches) {
+            caches.open('sunline-bildirim-sayac')
+                .then(function (c) { return c.put(kayit.scope + 'bildirim-sayac', new Response('0')); })
+                .catch(bos);
         }
     }
 
@@ -144,6 +160,8 @@
                 yeniGeldi(yeniler);
             }
         }
+        // Panel önündeyken gelen bildirimler de görülmüş sayılır (simgedeki sayı sıfır kalır)
+        if (document.hasFocus && document.hasFocus()) goruldu();
     }
     var yoklaniyor = false;
     function yokla(zorla) {
@@ -157,13 +175,13 @@
     }
     setTimeout(yokla, 1500);
     setInterval(yokla, 30000);
-    document.addEventListener('visibilitychange', function () { if (!document.hidden) yokla(); });
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) { yokla(); goruldu(); } });
 
     /* ── Bu cihazda bildirim (telefon / bilgisayar) ───── */
     var destek = ('serviceWorker' in navigator) && ('PushManager' in window) && ('Notification' in window);
     var ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
     var kurulu = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
-    var kayit = null, abone = null, anahtar = null;
+    var abone = null, anahtar = null;
 
     function b64Coz(s) {
         var dolgu = '===='.slice(0, (4 - s.length % 4) % 4);
@@ -300,7 +318,7 @@
     cihazCiz();
     if (destek) {
         navigator.serviceWorker.register(A.sw, { scope: A.kapsam, updateViaCache: 'none' })
-            .then(function (r) { kayit = r; return r.pushManager.getSubscription(); })
+            .then(function (r) { kayit = r; goruldu(); return r.pushManager.getSubscription(); })
             .then(function (s) {
                 abone = s;
                 cihazCiz();

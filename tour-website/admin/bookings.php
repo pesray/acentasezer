@@ -164,6 +164,14 @@ function rzBolge($adres, $otelBolge) {
     $k = rzBolgeAnahtar($adres);
     return isset($otelBolge[$k]) ? (string)$otelBolge[$k] : '';
 }
+// Otel adı listede yoksa (misafir adres / site adı yazmışsa ya da otel boşsa) rezervasyonda seçili bölge gösterilir:
+// "Side Transfer" → "SİDE" (Oteller listesindeki bölge yazımıyla aynı). Otelden bölge bulunan kayıtlar değişmez.
+function rzBolgeSecili($b) {
+    $t = trim((string)($b['destination_title'] ?? ''));
+    if ($t === '') return '';
+    $t = trim((string)preg_replace('/\s+transfer$/iu', '', $t));
+    return mb_strtoupper(str_replace('i', 'İ', $t), 'UTF-8');
+}
 $otelBolge = [];
 foreach ($db->query("SELECT name, address FROM hotels WHERE address IS NOT NULL AND TRIM(address) <> ''")->fetchAll() as $ob) {
     $k = rzBolgeAnahtar($ob['name']);
@@ -929,7 +937,7 @@ table.dataTable > tbody > tr.child ul.custom-dtr-details > li.dtr-info-full {
                     <span class="hotel-full"><?= e($hotelFull ?: '-') ?></span>
                     <span class="hotel-short"><?= e($hotelShort ?: '-') ?></span>
                 </td>
-                <?php else: $bolge = rzBolge($hotelFull, $otelBolge); /* yalnız bölge; otel adı yalnız aramada */ ?>
+                <?php else: $bolge = rzBolge($hotelFull, $otelBolge); if ($bolge === '') $bolge = rzBolgeSecili($b); /* yalnız bölge; otel adı yalnız aramada */ ?>
                 <td data-search="<?= e(trim($bolge . ' ' . $hotelFull)) ?>"><?= e($bolge) ?></td>
                 <?php endif; ?>
                 <td><?= e(trim($b['vehicle_name'] ?? '') ?: '-') ?></td>
@@ -1151,7 +1159,7 @@ table.dataTable > tbody > tr.child ul.custom-dtr-details > li.dtr-info-full {
                     <span class="hotel-full"><?= e($hotelFull ?: '-') ?></span>
                     <span class="hotel-short"><?= e($hotelShort ?: '-') ?></span>
                 </td>
-                <?php else: $bolge = rzBolge($hotelFull, $otelBolge); /* yalnız bölge; otel adı yalnız aramada */ ?>
+                <?php else: $bolge = rzBolge($hotelFull, $otelBolge); if ($bolge === '') $bolge = rzBolgeSecili($b); /* yalnız bölge; otel adı yalnız aramada */ ?>
                 <td data-search="<?= e(trim($bolge . ' ' . $hotelFull)) ?>"><?= e($bolge) ?></td>
                 <?php endif; ?>
                 <td><?= e(trim($b['vehicle_name'] ?? '') ?: '-') ?></td>
@@ -2812,6 +2820,20 @@ document.getElementById('add-has-outbound').addEventListener('change', function(
     }
 });
 
+// ─── Otel / adres kutusu: kayıttaki değer Oteller listesinde yoksa seçenek olarak ekle ──────────
+// (misafirin yazdığı adres / site adı). Eklenmezse kutu boş görünür ve kaydedince adres silinirdi.
+function rzOtelSec(secici, deger) {
+    var $s = $(secici);
+    deger = deger || '';
+    $s.find('option[data-kayit-degeri]').remove();
+    if (deger !== '' && !$s.find('option').filter(function () { return this.value === deger; }).length) {
+        var o = new Option(deger, deger, false, false);
+        o.setAttribute('data-kayit-degeri', '1');
+        $s.append(o);
+    }
+    $s.val(deger).trigger('change');
+}
+
 // ─── Depar toggle ────────────────────────────────────────────────────────────
 document.getElementById('add-has-return').addEventListener('change', function() {
     document.getElementById('return-section').style.display = this.checked ? 'block' : 'none';
@@ -2819,7 +2841,7 @@ document.getElementById('add-has-return').addEventListener('change', function() 
     if (this.checked) {
         var gelisVal = $('#add-hotel-address').val();
         if (gelisVal && !$('#add-return-hotel-address').val()) {
-            $('#add-return-hotel-address').val(gelisVal).trigger('change');
+            rzOtelSec('#add-return-hotel-address', gelisVal);
         }
     }
     // En az biri seçili olmalı
@@ -2975,7 +2997,7 @@ document.getElementById('inter-customer-name')?.addEventListener('input', functi
 // ─── Arrival otel adresi → depar otel adresi (depar açıksa) ────────────────────
 $('#add-hotel-address').on('change', function() {
     if (document.getElementById('add-has-return').checked) {
-        $('#add-return-hotel-address').val($(this).val()).trigger('change');
+        rzOtelSec('#add-return-hotel-address', $(this).val());
     }
 });
 
@@ -2994,7 +3016,7 @@ document.getElementById('modal-has-return').addEventListener('change', function(
     if (this.checked) {
         var gelisVal = $('#modal-hotel-address').val();
         if (gelisVal && !$('#modal-return-hotel-address').val()) {
-            $('#modal-return-hotel-address').val(gelisVal).trigger('change');
+            rzOtelSec('#modal-return-hotel-address', gelisVal);
         }
     }
     if (!this.checked && !document.getElementById('modal-has-outbound').checked) {
@@ -3006,7 +3028,7 @@ document.getElementById('modal-has-return').addEventListener('change', function(
 // Arrival otel adresi → depar otel adresi (depar açıksa) edit modal için
 $('#modal-hotel-address').on('change', function() {
     if (document.getElementById('modal-has-return').checked) {
-        $('#modal-return-hotel-address').val($(this).val()).trigger('change');
+        rzOtelSec('#modal-return-hotel-address', $(this).val());
     }
 });
 
@@ -3086,7 +3108,7 @@ function openBookingModal(id) {
             document.getElementById('modal-flight-date').value   = outboundBooking.flight_date   || '';
             document.getElementById('modal-flight-time').value   = outboundBooking.flight_time   ? outboundBooking.flight_time.substring(0, 5) : '';
             document.getElementById('modal-flight-number').value = outboundBooking.flight_number || '';
-            $('#modal-hotel-address').val(outboundBooking.hotel_address || '').trigger('change');
+            rzOtelSec('#modal-hotel-address', outboundBooking.hotel_address);
             document.getElementById('modal-total-price').value   = outboundBooking.total_price   || 0;
             document.getElementById('modal-currency').value      = outboundBooking.currency      || 'TRY';
         } else {
@@ -3102,7 +3124,7 @@ function openBookingModal(id) {
             document.getElementById('modal-return-flight-date').value   = returnBooking.flight_date   || '';
             document.getElementById('modal-return-flight-time').value   = returnBooking.flight_time   ? returnBooking.flight_time.substring(0, 5) : '';
             document.getElementById('modal-return-flight-number').value = returnBooking.flight_number || '';
-            $('#modal-return-hotel-address').val(returnBooking.hotel_address || '').trigger('change');
+            rzOtelSec('#modal-return-hotel-address', returnBooking.hotel_address);
             document.getElementById('modal-return-pickup-time').value   = returnBooking.pickup_time   ? returnBooking.pickup_time.substring(0, 5) : '';
             document.getElementById('modal-return-price').value         = returnBooking.total_price   || 0;
             document.getElementById('modal-return-currency').value      = returnBooking.currency      || 'TRY';
@@ -3318,8 +3340,8 @@ function openEditInterTransferModal(id) {
     if (form.querySelector('input[name="customer_email"]')) form.querySelector('input[name="customer_email"]').value = b.customer_email || '';
     if (form.querySelector('input[name="customer_phone"]')) form.querySelector('input[name="customer_phone"]').value = b.customer_phone || '';
 
-    $('#inter-pickup-hotel-select').val(b.pickup_location || '').trigger('change');
-    $('#inter-dest-hotel-select').val(b.hotel_address || '').trigger('change');
+    rzOtelSec('#inter-pickup-hotel-select', b.pickup_location);
+    rzOtelSec('#inter-dest-hotel-select', b.hotel_address);
 
     if (form.querySelector('input[name="pickup_date"]')) form.querySelector('input[name="pickup_date"]').value = b.pickup_date || '';
     if (form.querySelector('input[name="pickup_time"]')) form.querySelector('input[name="pickup_time"]').value = b.pickup_time ? b.pickup_time.substring(0, 5) : '';
