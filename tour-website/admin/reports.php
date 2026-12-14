@@ -28,11 +28,45 @@ if (($_GET['export'] ?? '') === 'csv') {
 $kurGerekli = rp_kur_gerekli($rows);
 $kur = $kurGerekli ? rp_kurlar() : null;
 if ($kurGerekli) rp_kur_gecmis_hazirla($db, rp_kur_gecmis_tarihler($rows));
+$onay = rp_onaylar($db); // "kontrol edildi" işaretli işler (kontrol kartında ve listesinde görünmez)
 if (($_GET['export'] ?? '') === 'kontrol') {
-    rp_kontrol_csv_gonder($rows, $kur); // kontrol edilmesi gereken işlerin Excel listesi
+    rp_kontrol_csv_gonder($rows, $kur, $onay); // kontrol edilmesi gereken işlerin Excel listesi
 }
-$h = rp_genel_hesapla($rows, $kur);
+$h = rp_genel_hesapla($rows, $kur, $onay);
 $say = $h['say'];
+
+// Kontrol kartındaki "Kontrol edildi" / "Tekrar göster" düğmeleri (Sezer, 2026-12-15). Bu sayfadaki tek yazma işi:
+// yalnız rapor_kontrol_onay tablosuna yazar; rezervasyonlara ve rapor rakamlarına dokunmaz.
+// Sayfada görünen liste imzayla gelir; arada liste değiştiyse (yeni sorunlu iş eklendiyse) hiçbir şey işaretlenmez.
+function rg_kontrol_imza(array $nolar) {
+    ksort($nolar);
+    return md5(json_encode($nolar));
+}
+if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
+    $islem  = (string)($_POST['kontrol_islem'] ?? '');
+    $sorunP = (string)($_POST['sorun'] ?? '');
+    $imza   = (string)($_POST['imza'] ?? '');
+    $hata   = null;
+    if (!validateCSRFToken($_POST['csrf_token'] ?? '')) {
+        $hata = 'Güvenlik doğrulaması başarısız oldu, işlem yapılmadı. Sayfayı yenileyip tekrar deneyin.';
+    } elseif ($islem === 'onayla' && isset($RP_KONTROL[$sorunP])) {
+        $liste = $h['kontrolNo'][$sorunP] ?? [];
+        if (!$liste || !hash_equals(rg_kontrol_imza([$sorunP => $liste]), $imza)) {
+            $hata = 'Liste siz bakarken değişti, hiçbir şey işaretlenmedi. Güncel listeye bakıp tekrar deneyin.';
+        } elseif (rp_onay_yaz($db, [$sorunP => $liste], true) === false) {
+            $hata = 'Kaydedilemedi, tekrar deneyin.';
+        }
+    } elseif ($islem === 'geri' && $h['kontrolGizli']) {
+        if (!hash_equals(rg_kontrol_imza($h['kontrolGizli']), $imza)) {
+            $hata = 'Liste siz bakarken değişti, hiçbir şey değiştirilmedi. Güncel listeye bakıp tekrar deneyin.';
+        } elseif (rp_onay_yaz($db, $h['kontrolGizli'], false) === false) {
+            $hata = 'Kaydedilemedi, tekrar deneyin.';
+        }
+    }
+    if ($hata !== null) setFlashMessage('error', $hata);
+    header('Location: reports.php?' . rp_filtre_qs() . ($hata === null ? '#rpKontrol' : ''));
+    exit;
+}
 
 $pbler = rp_sirala_anahtar(array_keys($h['ozet']));
 $pbSayi = [];
@@ -533,9 +567,36 @@ foreach ($RP_KONTROL as $anahtar => $kt) {
                     <?php $kodlar = $h['kontrolNo'][$kt[4]] ?? []; if ($kodlar): ?>
                     <span class="rp-note d-block mt-1"><?= e(implode(' · ', array_slice($kodlar, 0, 12))) ?><?= count($kodlar) > 12 ? ' +' . (count($kodlar) - 12) . ' daha' : '' ?></span>
                     <?php endif; ?></div>
+                <?php if ($kodlar): ?>
+                <form method="post" action="reports.php?<?= e(rp_filtre_qs()) ?>" onsubmit="return confirm(this.dataset.soru)"
+                      data-soru="<?= e(count($kodlar) . ' iş "' . $kt[1] . '" uyarısından çıkarılsın mı?' . "\n\n" . 'Rapor rakamları değişmez. Bundan sonra aynı sorunla gelen yeni işler yine burada görünür.') ?>">
+                    <?= csrfField() ?>
+                    <input type="hidden" name="kontrol_islem" value="onayla">
+                    <input type="hidden" name="sorun" value="<?= e($kt[4]) ?>">
+                    <input type="hidden" name="imza" value="<?= e(rg_kontrol_imza([$kt[4] => $kodlar])) ?>">
+                    <button type="submit" class="btn btn-sm btn-outline-secondary" title="Bu uyarıyı kapat"><i class="bi bi-check2 me-1"></i>Kontrol edildi</button>
+                </form>
+                <?php endif; ?>
             </li>
             <?php endforeach; ?>
         </ul>
+        <?php endif; ?>
+        <?php if ($h['kontrolGizli']): $gizliN = 0; $gizliYazi = []; ?>
+        <div class="rp-note rp-kontrol-gizli mt-3">
+            <span><i class="bi bi-check2-all me-1 text-success"></i>Kontrol edildi olarak işaretli:
+            <?php foreach ($RP_KONTROL as $anahtar => $kt) {
+                if (empty($h['kontrolGizli'][$anahtar])) continue;
+                $gizliN += count($h['kontrolGizli'][$anahtar]);
+                $gizliYazi[] = $kt[1] . ' (' . count($h['kontrolGizli'][$anahtar]) . ' iş)';
+            } ?><?= e(implode(' · ', $gizliYazi)) ?></span>
+            <form method="post" action="reports.php?<?= e(rp_filtre_qs()) ?>" onsubmit="return confirm(this.dataset.soru)"
+                  data-soru="<?= e('İşaretler kaldırılsın, bu ' . $gizliN . ' iş yeniden uyarı olarak görünsün mü?') ?>">
+                <?= csrfField() ?>
+                <input type="hidden" name="kontrol_islem" value="geri">
+                <input type="hidden" name="imza" value="<?= e(rg_kontrol_imza($h['kontrolGizli'])) ?>">
+                <button type="submit" class="btn btn-link btn-sm p-0 align-baseline">Tekrar göster</button>
+            </form>
+        </div>
         <?php endif; ?>
         <div class="rp-note mt-3">İptal edilen <?= (int)$say['iptal'] ?> iş hesaba katılmadı (silinen rezervasyonlar zaten hariç).</div>
     </div>

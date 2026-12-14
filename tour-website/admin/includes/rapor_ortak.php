@@ -31,13 +31,11 @@ if (!defined('RAPOR_SAYFASI')) { // yalnız rapor sayfalarından (girişli + adm
 /* ------------------------------------------------------------------ */
 /*  Filtreler                                                          */
 /* ------------------------------------------------------------------ */
+// Dönemler (Sezer, 2026-12-15: yalnız bu dördü kalsın; "Bu ay (bugüne kadar)", "Geçen ay", "Son 3 ay", "Geçen yıl"
+// kaldırıldı). Varsayılan: Bu ay (ayın tamamı). Eski bağlantılardaki kaldırılan dönemler de varsayılana düşer.
 $presets = [
-    'bu_ay_bugune' => 'Bu ay (bugüne kadar)', // varsayılan (Sezer, 2026-11-21): ayın 1'i – bugün
     'bu_ay'     => 'Bu ay',
-    'gecen_ay'  => 'Geçen ay',
-    'son_3_ay'  => 'Son 3 ay',
     'bu_yil'    => 'Bu yıl',
-    'gecen_yil' => 'Geçen yıl',
     'tumu'      => 'Tüm zamanlar',
     'ozel'      => 'Özel aralık',
 ];
@@ -48,7 +46,7 @@ $turler = [
     'ara'     => 'Ara Transfer',
 ];
 
-$donem = isset($_GET['donem']) && is_string($_GET['donem']) && isset($presets[$_GET['donem']]) ? $_GET['donem'] : 'bu_ay_bugune';
+$donem = isset($_GET['donem']) && is_string($_GET['donem']) && isset($presets[$_GET['donem']]) ? $_GET['donem'] : 'bu_ay';
 $tur   = isset($_GET['tur']) && is_string($_GET['tur']) && isset($turler[$_GET['tur']]) ? $_GET['tur'] : 'tumu';
 
 function rp_tarih_gecerli($s) {
@@ -67,26 +65,9 @@ $bugun = new DateTime('today');
 $from = null;
 $to = null;
 switch ($donem) {
-    case 'bu_ay':
-        $from = (new DateTime('first day of this month'))->format('Y-m-d');
-        $to   = (new DateTime('last day of this month'))->format('Y-m-d');
-        break;
-    case 'gecen_ay':
-        $from = (new DateTime('first day of last month'))->format('Y-m-d');
-        $to   = (new DateTime('last day of last month'))->format('Y-m-d');
-        break;
-    case 'son_3_ay':
-        $from = (new DateTime('first day of -2 month'))->format('Y-m-d');
-        $to   = (new DateTime('last day of this month'))->format('Y-m-d');
-        break;
     case 'bu_yil':
         $from = $bugun->format('Y') . '-01-01';
         $to   = $bugun->format('Y') . '-12-31';
-        break;
-    case 'gecen_yil':
-        $y = (int)$bugun->format('Y') - 1;
-        $from = $y . '-01-01';
-        $to   = $y . '-12-31';
         break;
     case 'tumu':
         break;
@@ -99,11 +80,11 @@ switch ($donem) {
             if ($from > $to) { $tmp = $from; $from = $to; $to = $tmp; }
             break;
         }
-        $donem = 'bu_ay_bugune'; // geçersiz tarih → varsayılan
+        $donem = 'bu_ay'; // geçersiz tarih → varsayılan
         // no break
-    default: // bu_ay_bugune: ayın 1'i – bugün (bugün dahil)
+    default: // bu_ay: ayın 1'i – ayın son günü (ayın tamamı)
         $from = (new DateTime('first day of this month'))->format('Y-m-d');
-        $to   = $bugun->format('Y-m-d');
+        $to   = (new DateTime('last day of this month'))->format('Y-m-d');
 }
 
 /* ------------------------------------------------------------------ */
@@ -643,18 +624,81 @@ function rp_kontrol_sorunlari($r, $k, $x) {
     if (rp_tarih_supheli($r['tarih'] ?? '')) $s[] = 'tarihSupheli';
     return $s;
 }
-/** Kontrol listesi Excel'i (CSV): sorunlu her iş bir satır, düzeltmek için gereken bilgilerle. header.php'den ÖNCE çağrılır. */
-function rp_kontrol_csv_gonder($rows, $kur) {
+
+/*
+ * "Kontrol edildi" işaretleri (Sezer, 2026-12-15: "kontrol edildi gibi bir buton ekle, sürekli uyarı vermesine gerek yok").
+ * Bir sorun başlığında "Kontrol edildi" → o an listelenen işler (sorun + rezervasyon no) rapor_kontrol_onay tablosuna yazılır;
+ * kartta ve Excel listesinde artık görünmez. Sonradan aynı sorunla gelen YENİ işler yine görünür. "Tekrar göster" işaretleri
+ * kaldırır. Rezervasyon kaydı da rapor rakamları da değişmez; yalnız uyarı gizlenir. Tablo ilk işaretlemede kurulur.
+ */
+function rp_onay_tablo($db) {
+    try {
+        $db->exec("CREATE TABLE IF NOT EXISTS rapor_kontrol_onay (
+            sorun VARCHAR(20) NOT NULL,
+            booking_number VARCHAR(50) NOT NULL,
+            created_at DATETIME NOT NULL,
+            PRIMARY KEY (sorun, booking_number)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+        return true;
+    } catch (Throwable $e) {
+        error_log('[rapor onay] ' . $e->getMessage());
+        return false;
+    }
+}
+/** İşaretler: [sorun => [rezervasyon no => true]]. Tablo yoksa (henüz hiç işaretlenmedi) boş. */
+function rp_onaylar($db) {
+    $o = [];
+    try {
+        foreach ($db->query("SELECT sorun, booking_number FROM rapor_kontrol_onay")->fetchAll(PDO::FETCH_ASSOC) as $s) {
+            $o[$s['sorun']][$s['booking_number']] = true;
+        }
+    } catch (Throwable $e) {
+        return [];
+    }
+    return $o;
+}
+/** İşaretle ($ekle = true) ya da işareti kaldır. $nolar = [sorun => [rezervasyon no, ...]]. Döner: etkilenen iş sayısı | false */
+function rp_onay_yaz($db, array $nolar, $ekle) {
+    global $RP_KONTROL;
+    if ($ekle && !rp_onay_tablo($db)) return false;
+    $n = 0;
+    try {
+        $db->beginTransaction();
+        $st = $ekle
+            ? $db->prepare("INSERT IGNORE INTO rapor_kontrol_onay (sorun, booking_number, created_at) VALUES (?, ?, ?)")
+            : $db->prepare("DELETE FROM rapor_kontrol_onay WHERE sorun = ? AND booking_number = ?");
+        $simdi = date('Y-m-d H:i:s');
+        foreach ($nolar as $sorun => $liste) {
+            if (!isset($RP_KONTROL[$sorun])) continue;
+            foreach (array_unique($liste) as $no) {
+                $no = (string)$no;
+                if ($no === '') continue;
+                $st->execute($ekle ? [$sorun, $no, $simdi] : [$sorun, $no]);
+                $n += $st->rowCount();
+            }
+        }
+        $db->commit();
+        return $n;
+    } catch (Throwable $e) {
+        if ($db->inTransaction()) $db->rollBack();
+        error_log('[rapor onay] ' . $e->getMessage());
+        return false;
+    }
+}
+
+/** Kontrol listesi Excel'i (CSV): sorunlu her iş bir satır, düzeltmek için gereken bilgilerle. header.php'den ÖNCE çağrılır.
+ *  "Kontrol edildi" işaretli olanlar ($onay) listeye girmez (kartla aynı). */
+function rp_kontrol_csv_gonder($rows, $kur, $onay = []) {
     global $from, $to;
     header('Content-Type: text/csv; charset=utf-8');
     header('Content-Disposition: attachment; filename="kontrol_listesi_' . ($from ?? 'tumu') . '_' . ($to ?? 'tumu') . '.csv"');
     header('Cache-Control: no-store');
     $out = fopen('php://output', 'w');
-    rp_kontrol_csv_yaz($out, $rows, $kur);
+    rp_kontrol_csv_yaz($out, $rows, $kur, $onay);
     fclose($out);
     exit;
 }
-function rp_kontrol_csv_yaz($out, $rows, $kur) {
+function rp_kontrol_csv_yaz($out, $rows, $kur, $onay = []) {
     global $RP_KONTROL, $tipAd, $katAd;
     $guvenli = function ($v) { $v = (string)$v; return preg_match('/^[=+\-@\t\r]/', $v) ? "'" . $v : $v; };
     $sayi = function ($v) { return $v === null || $v === '' ? '' : number_format((float)$v, 2, ',', ''); };
@@ -665,7 +709,10 @@ function rp_kontrol_csv_yaz($out, $rows, $kur) {
         $k = rp_kategori($r);
         if ($k === 'iptal') continue;
         $x = rp_is_hesap($r, $k, $kur);
-        foreach (rp_kontrol_sorunlari($r, $k, $x) as $sorun) $satirlar[] = [$sorun, $r, $k, $x];
+        foreach (rp_kontrol_sorunlari($r, $k, $x) as $sorun) {
+            if (isset($onay[$sorun][(string)$r['booking_number']])) continue; // kontrol edildi işaretli
+            $satirlar[] = [$sorun, $r, $k, $x];
+        }
     }
     $sira = array_flip(array_keys($RP_KONTROL));
     usort($satirlar, function ($a, $b) use ($sira) { return ($sira[$a[0]] <=> $sira[$b[0]]) ?: strcmp((string)$a[1]['tarih'], (string)$b[1]['tarih']); });
@@ -686,13 +733,15 @@ function rp_kontrol_csv_yaz($out, $rows, $kur) {
  * Genel rapor hesabı (yalnız okuma). Her iş kendi para biriminde sayılır (pass ve hakediş dahil).
  * Döner: say, ozet[pb], kart[pb] (yapildi / bekleyen), aylar[pb][ym], tipler[pb][tip],
  * partner[ad] (n, verilen[hpb] = girildiği para biriminde, pass[pb], passN), isler[pb][] (işlem listesi), kontrol sayıları.
+ * $onay = rp_onaylar(): "kontrol edildi" işaretli işler kontrol sayılarına / kontrolNo'ya girmez, kontrolGizli'ye girer.
  */
-function rp_genel_hesapla($rows, $kur) {
+function rp_genel_hesapla($rows, $kur, $onay = []) {
     $h = ['say' => ['yapildi' => 0, 'disari' => 0, 'bekleyen' => 0, 'iptal' => 0],
           'ozet' => [], 'aylar' => [], 'tipler' => [], 'partner' => [], 'isler' => [],
           'fiyatsiz' => 0, 'verilenEksik' => 0, 'passEksi' => 0, 'partnerYok' => 0, 'tarihSupheli' => 0, 'cevrilen' => 0, 'kurYok' => 0,
           'kurBugunle' => 0, 'kurTarihli' => 0, 'kart' => [],
-          'kontrolNo' => ['fiyatsiz' => [], 'verilenEksik' => [], 'passEksi' => [], 'partnerYok' => [], 'tarihSupheli' => []]]; // düzeltilecek işlerin rezervasyon kodları
+          'kontrolNo' => ['fiyatsiz' => [], 'verilenEksik' => [], 'passEksi' => [], 'partnerYok' => [], 'tarihSupheli' => []], // düzeltilecek işlerin rezervasyon kodları
+          'kontrolGizli' => []]; // "kontrol edildi" işaretli olanlar: sorun => [rezervasyon no, ...]
     $kartBos = ['yapildi' => ['n' => 0, 't' => 0.0], 'bekleyen' => ['n' => 0, 't' => 0.0]];
     foreach ($rows as $r) {
         $k = rp_kategori($r);
@@ -700,7 +749,12 @@ function rp_genel_hesapla($rows, $kur) {
         if ($k === 'iptal') continue;
 
         $x = rp_is_hesap($r, $k, $kur);
-        foreach (rp_kontrol_sorunlari($r, $k, $x) as $sorun) { $h[$sorun]++; $h['kontrolNo'][$sorun][] = (string)$r['booking_number']; }
+        foreach (rp_kontrol_sorunlari($r, $k, $x) as $sorun) {
+            $no = (string)$r['booking_number'];
+            if (isset($onay[$sorun][$no])) { $h['kontrolGizli'][$sorun][] = $no; continue; }
+            $h[$sorun]++;
+            $h['kontrolNo'][$sorun][] = $no;
+        }
         if (!isset($h['kart'][$x['pb']])) $h['kart'][$x['pb']] = $kartBos;
         if ($k === 'yapildi' || $k === 'bekleyen') {
             $h['kart'][$x['pb']][$k]['n']++;
@@ -1046,6 +1100,14 @@ function rp_stil() {
     .rp-ipucu .bas { font-weight: 700; }
     .rp-kontrol li { display: flex; gap: .75rem; align-items: flex-start; padding: .55rem 0; border-bottom: 1px solid var(--bs-border-color); }
     .rp-kontrol li:last-child { border-bottom: 0; }
+    .rp-kontrol li > div { flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; }
+    .rp-kontrol li > form { flex: 0 0 auto; margin: 0; }
+    .rp-kontrol-gizli { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .75rem; }
+    .rp-kontrol-gizli form { margin: 0; }
+    @media (max-width: 575.98px) { /* telefonda düğme yazının altında */
+        .rp-kontrol li { flex-wrap: wrap; row-gap: .4rem; }
+        .rp-kontrol li > form { flex: 0 0 100%; padding-left: 2.1rem; }
+    }
     @media (max-width: 575.98px) {
         .rp-hero { font-size: 2rem; }
         .rp-mini b { font-size: .85rem; }
