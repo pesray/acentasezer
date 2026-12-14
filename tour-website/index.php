@@ -60,6 +60,10 @@ if ($fullPath === 'llms.txt' || $fullPath === 'llms-full.txt') {
     exit;
 }
 
+// GSC 404 eski adresler → 301 yeni adres (Sezer, 2026-12-15: GSC 404 eski adresler)
+require_once ROOT_PATH . 'includes/eski_adresler.php';
+eskiAdresYonlendir($fullPath);
+
 // Dil ön eki yoksa ve admin değilse
 $urlLang = extractLangFromUrl();
 if ($urlLang === null && !empty($fullPath)) {
