@@ -372,14 +372,14 @@
       field('aDate', T('flight_date'), '<input class="form-control" type="date" id="aDate" min="' + esc(today) + '" max="9999-12-31" data-req="1">', 'col-12 col-sm-6 col-lg-4', true) +
       field('aTime', T('arr_time'), '<input class="form-control" type="time" id="aTime" data-req="1">', 'col-6 col-lg-4', true) +
       field('aFl', T('flight'), '<input class="form-control upc" id="aFl" placeholder="' + esc(T('flight_ph')) + '" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="12" data-req="1" data-flight="1" aria-describedby="aFlTip">', 'col-6 col-lg-4', true, '', T('flight_info')) +
-      field('aHotel', T('hotel'), '<input class="form-control" id="aHotel" placeholder="' + esc(T('hotel_ph')) + '" data-req="1" maxlength="250">', 'col-12', true) +
+      field('aHotel', T('hotel'), '<input class="form-control" id="aHotel" placeholder="' + esc(T('hotel_ph')) + '" autocomplete="off" data-req="1" maxlength="250">', 'col-12', true) +
       '</div></div>';
     var legD = '<div class="leg" id="legD"><div class="wz-sub"><i class="bi bi-airplane"></i>' + esc(T('departure_title')) + ' · ' + place + ' → ' + ap + '</div><div class="row g-3">' +
       field('dDate', T('flight_date'), '<input class="form-control" type="date" id="dDate" min="' + esc(today) + '" max="9999-12-31" data-req="1">', 'col-12 col-sm-6 col-lg-4', true) +
       field('dTime', T('dep_time'), '<input class="form-control" type="time" id="dTime" data-req="1">', 'col-6 col-lg-4', true) +
       field('dFl', T('flight'), '<input class="form-control upc" id="dFl" placeholder="' + esc(T('flight_ph')) + '" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="12" data-req="1" data-flight="1" aria-describedby="dFlTip">', 'col-6 col-lg-4', true, '', T('flight_info_dep')) +
       field('dPick', T('pickup_time'), '<input class="form-control" type="time" id="dPick">', 'col-12 col-sm-6 col-lg-4', false, T('pickup_hint')) +
-      field('dHotel', T('hotel'), '<input class="form-control" id="dHotel" placeholder="' + esc(T('hotel_ph')) + '" data-req="1" maxlength="250">', 'col-12 col-lg-8', true) +
+      field('dHotel', T('hotel'), '<input class="form-control" id="dHotel" placeholder="' + esc(T('hotel_ph')) + '" autocomplete="off" data-req="1" maxlength="250">', 'col-12 col-lg-8', true) +
       '</div></div>';
     var stepper = function (key, label, sub) {
       return '<div class="stp" data-k="' + key + '"><span>' + esc(label) + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</span>' +
@@ -439,6 +439,140 @@
     clampPax();
     bind();
     go(1);
+  }
+
+  /* ------------------------------------------------------------------
+   * Otel önerileri (Sezer, 2026-12-14): "Otel / Adres" alanına yazarken Admin > Oteller'deki
+   * kayıtlı otellerin adları listelenir (api/hotels.php, alana ilk girişte bir kez yüklenir).
+   * Seçilince alana yalnız otel adı yazılır (bölge gösterilmez; panel bölgeyi otel adından bulur).
+   * Listede yoksa hiçbir şey değişmez: müşteri adresi eskisi gibi serbest yazar.
+   * ------------------------------------------------------------------ */
+  var HT = { list: null, busy: false, cb: [] };
+  function htFold(s) {
+    s = String(s == null ? '' : s);
+    if (s.normalize) s = s.normalize('NFD').replace(/[̀-ͯ]/g, '');
+    return s.replace(/[ıİ]/g, 'i').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  }
+  function htLoad(done) {
+    if (HT.list) { done(); return; }
+    HT.cb.push(done);
+    if (HT.busy) return;
+    if (!SL.hapi || !window.fetch) { HT.list = []; HT.cb = []; return; }
+    HT.busy = true;
+    fetch(SL.hapi, { headers: { 'Accept': 'application/json' }, credentials: 'same-origin' })
+      .then(function (r) { return r.ok ? r.json() : { h: [] }; })
+      .then(function (j) {
+        var seen = {};
+        HT.list = ((j && j.h) || []).map(function (x) {
+          if (x && typeof x === 'object') x = x[0]; // eski biçim [ad, bölge] gelirse yalnız ad (bölge asla yazılmaz)
+          var n = String(x || '').trim();
+          return { n: n, k: htFold(n) };
+        }).filter(function (x) {
+          if (!x.k || seen[x.k]) return false; // aynı otel iki kez gösterilmez
+          seen[x.k] = 1;
+          return true;
+        });
+      })
+      .catch(function () { HT.list = []; })
+      .then(function () {
+        HT.busy = false;
+        var c = HT.cb; HT.cb = [];
+        c.forEach(function (f) { f(); });
+      });
+  }
+  // Her kelime otel adındaki bir kelimenin başına (ya da 3+ harfse adın içine) uymalı.
+  // Sıra: adı yazılanla başlayanlar, kelime başı eşleşmeler, kısa adlar.
+  function htFind(q) {
+    var fq = htFold(q);
+    if (fq.length < 2) return [];
+    var t = fq.split(' '), out = [];
+    HT.list.forEach(function (h) {
+      var sn = ' ' + h.k, s = 0;
+      for (var i = 0; i < t.length; i++) {
+        var w = t[i];
+        if (sn.indexOf(' ' + w) >= 0) continue;
+        if (w.length >= 3 && h.k.indexOf(w) >= 0) { s += 2; continue; }
+        return;
+      }
+      if (h.k.indexOf(fq) === 0) s -= 2;
+      out.push({ h: h, s: s });
+    });
+    out.sort(function (a, b) { return a.s - b.s || a.h.n.length - b.h.n.length || (a.h.k < b.h.k ? -1 : (a.h.k > b.h.k ? 1 : 0)); });
+    return out.slice(0, 8).map(function (x) { return x.h; });
+  }
+  function hotelSuggest(inp) {
+    if (!inp || !inp.parentNode) return;
+    var col = inp.parentNode, id = inp.id + 'Sg';
+    var box = doc.createElement('div');
+    box.className = 'hs';
+    box.id = id;
+    box.setAttribute('role', 'listbox');
+    box.hidden = true;
+    col.classList.add('hs-col');
+    col.appendChild(box);
+    inp.setAttribute('role', 'combobox');
+    inp.setAttribute('aria-autocomplete', 'list');
+    inp.setAttribute('aria-expanded', 'false');
+    inp.setAttribute('aria-controls', id);
+    var items = [], act = -1, picked = null;
+    function close() {
+      box.hidden = true;
+      box.innerHTML = '';
+      items = []; act = -1;
+      inp.setAttribute('aria-expanded', 'false');
+      inp.removeAttribute('aria-activedescendant');
+    }
+    function mark(i) {
+      act = i;
+      $$('.hs-i', box).forEach(function (el, j) {
+        el.classList.toggle('on', j === i);
+        el.setAttribute('aria-selected', j === i ? 'true' : 'false');
+      });
+      var el = i >= 0 ? doc.getElementById(id + i) : null;
+      if (el) {
+        inp.setAttribute('aria-activedescendant', el.id);
+        if (el.scrollIntoView) el.scrollIntoView({ block: 'nearest' });
+      } else inp.removeAttribute('aria-activedescendant');
+    }
+    function pick(i) {
+      var h = items[i];
+      if (!h) return;
+      inp.value = h.n;
+      picked = h.n;
+      close();
+      inp.dispatchEvent(new Event('input', { bubbles: true }));
+      inp.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    function show() {
+      if (doc.activeElement !== inp || !HT.list || inp.value === picked) { close(); return; }
+      items = htFind(inp.value);
+      if (!items.length) { close(); return; }
+      box.innerHTML = items.map(function (h, i) {
+        return '<div class="hs-i" role="option" id="' + id + i + '" data-i="' + i + '" aria-selected="false">' + esc(h.n) + '</div>';
+      }).join('');
+      act = -1;
+      box.hidden = false;
+      inp.setAttribute('aria-expanded', 'true');
+    }
+    inp.addEventListener('focus', function () { htLoad(show); });
+    inp.addEventListener('input', function (e) {
+      if (e.isComposing) return;
+      if (inp.value !== picked) picked = null;
+      htLoad(show);
+    });
+    inp.addEventListener('blur', function () { setTimeout(function () { if (doc.activeElement !== inp) close(); }, 200); });
+    inp.addEventListener('keydown', function (e) {
+      if (box.hidden || !items.length) return;
+      if (e.key === 'ArrowDown' || e.key === 'Down') { e.preventDefault(); mark(act < items.length - 1 ? act + 1 : 0); }
+      else if (e.key === 'ArrowUp' || e.key === 'Up') { e.preventDefault(); mark(act > 0 ? act - 1 : items.length - 1); }
+      else if (e.key === 'Enter' && act >= 0) { e.preventDefault(); pick(act); }
+      else if (e.key === 'Escape' || e.key === 'Esc') { e.preventDefault(); e.stopPropagation(); close(); }
+    });
+    box.addEventListener('mousedown', function (e) { e.preventDefault(); }); // seçerken alan odağını kaybetmesin
+    box.addEventListener('click', function (e) {
+      var el = e.target.closest('.hs-i');
+      if (el) pick(+el.getAttribute('data-i'));
+    });
   }
 
   function bind() {
@@ -517,6 +651,8 @@
 
     var aHotel = $('#aHotel'), dHotel = $('#dHotel');
     aHotel.addEventListener('change', function () { if (!dHotel.value) dHotel.value = aHotel.value; });
+    hotelSuggest(aHotel);
+    hotelSuggest(dHotel);
 
     var tl = $('#wTermsLink');
     if (tl) tl.addEventListener('click', function (e) { e.preventDefault(); var t = $('#wTermText'); if (t) t.hidden = !t.hidden; });

@@ -12,7 +12,7 @@
  */
 
 // Not: Bu dosya her zaman require_once ile yüklenmelidir.
-if (!defined('SL_ASSET_VER')) define('SL_ASSET_VER', '1.2.14');
+if (!defined('SL_ASSET_VER')) define('SL_ASSET_VER', '1.2.16');
 
 require_once __DIR__ . '/defaults.php';
 require_once __DIR__ . '/reviews.php';
@@ -1148,6 +1148,7 @@ function sl_booking_payload() {
         'lang' => $lang,
         'themeBg' => ['light' => $cfg['light']['bg'], 'dark' => $cfg['dark']['bg']],
         'api' => SITE_URL . '/api/booking',
+        'hapi' => SITE_URL . '/api/hotels?v=' . SL_ASSET_VER, // otel alanı önerileri (api/hotels.php); ?v: eski önbellek kullanılmasın
         'wa' => sl_whatsapp_number(),
         'disc' => sl_discount_pct(),
         'today' => date('Y-m-d'),
