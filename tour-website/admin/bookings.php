@@ -933,12 +933,12 @@ table.dataTable > tbody > tr.child ul.custom-dtr-details > li.dtr-info-full {
                     }
                 ?>
                 <?php if ($isInter): /* ara transfer: varış oteli olduğu gibi */ ?>
-                <td data-search="<?= e($hotelFull) ?>">
+                <td data-search="<?= e(trim($hotelFull . ' ' . ($b['booking_number'] ?? ''))) /* rezervasyon kodu yalnız aramada */ ?>">
                     <span class="hotel-full"><?= e($hotelFull ?: '-') ?></span>
                     <span class="hotel-short"><?= e($hotelShort ?: '-') ?></span>
                 </td>
                 <?php else: $bolge = rzBolge($hotelFull, $otelBolge); if ($bolge === '') $bolge = rzBolgeSecili($b); /* yalnız bölge; otel adı yalnız aramada */ ?>
-                <td data-search="<?= e(trim($bolge . ' ' . $hotelFull)) ?>"><?= e($bolge) ?></td>
+                <td data-search="<?= e(trim($bolge . ' ' . $hotelFull . ' ' . ($b['booking_number'] ?? ''))) /* rezervasyon kodu yalnız aramada */ ?>"><?= e($bolge) ?></td>
                 <?php endif; ?>
                 <td><?= e(trim($b['vehicle_name'] ?? '') ?: '-') ?></td>
                 <td>
@@ -1155,12 +1155,12 @@ table.dataTable > tbody > tr.child ul.custom-dtr-details > li.dtr-info-full {
                     }
                 ?>
                 <?php if ($isInter): /* ara transfer: varış oteli olduğu gibi */ ?>
-                <td data-search="<?= e($hotelFull) ?>">
+                <td data-search="<?= e(trim($hotelFull . ' ' . ($b['booking_number'] ?? ''))) /* rezervasyon kodu yalnız aramada */ ?>">
                     <span class="hotel-full"><?= e($hotelFull ?: '-') ?></span>
                     <span class="hotel-short"><?= e($hotelShort ?: '-') ?></span>
                 </td>
                 <?php else: $bolge = rzBolge($hotelFull, $otelBolge); if ($bolge === '') $bolge = rzBolgeSecili($b); /* yalnız bölge; otel adı yalnız aramada */ ?>
-                <td data-search="<?= e(trim($bolge . ' ' . $hotelFull)) ?>"><?= e($bolge) ?></td>
+                <td data-search="<?= e(trim($bolge . ' ' . $hotelFull . ' ' . ($b['booking_number'] ?? ''))) /* rezervasyon kodu yalnız aramada */ ?>"><?= e($bolge) ?></td>
                 <?php endif; ?>
                 <td><?= e(trim($b['vehicle_name'] ?? '') ?: '-') ?></td>
                 <td>
@@ -2632,8 +2632,15 @@ $(document).ready(function() {
     const dateColIdxs  = [1];
     const statusColIdx = currentView === 'arrival' ? 10 : 11;
 
+    // Rezervasyon koduyla arama (2026-12-14): kod Otel/Bölge hücresinin data-search'ünde (ekranda görünmez).
+    // Arama TRF-/ARA- koduyla başlıyorsa tarih ve durum filtresi uygulanmaz; iş hangi günde olursa olsun çıkar.
+    function rzKodAramasi(s) {
+        return /^\s*(TRF|ARA|TUR)-?\d/i.test(s || '');
+    }
+
     $.fn.dataTable.ext.search.push(function(settings, data, dataIndex) {
         if (settings.nTable.id !== 'bookingsTable') return true;
+        if (rzKodAramasi(settings.oPreviousSearch && settings.oPreviousSearch.sSearch)) return true;
         const fd = $('#filter-date').val();
         if (fd) {
             var matched = false;
@@ -2684,6 +2691,36 @@ $(document).ready(function() {
     table.draw();
 
     $('#filter-date, #filter-status').on('change', function() { table.draw(); });
+
+    // Kod araması: kutuda ipucu; kod bu sekmede yoksa (ör. Arrival'da Depar kodu) Tüm Rezervasyonlar'a bağlantı.
+    // Bağlantı ?ara=KOD ile gelir, sayfa arama kutusu dolu açılır.
+    (function () {
+        var kutu = document.querySelector('#bookingsTable_filter input');
+        if (kutu && !kutu.getAttribute('placeholder')) kutu.setAttribute('placeholder', 'İsim, otel, TRF kodu');
+        var sarmal = document.getElementById('bookingsTable_wrapper');
+        if (!sarmal) return;
+        var not = document.createElement('div');
+        not.className = 'alert alert-info py-2 px-3 small mb-2 d-none';
+        var yazi = document.createElement('span');
+        var bag = document.createElement('a');
+        bag.className = 'alert-link ms-1';
+        bag.textContent = 'Tüm Rezervasyonlar\'da ara →';
+        not.appendChild(yazi);
+        not.appendChild(bag);
+        sarmal.parentNode.insertBefore(not, sarmal);
+        table.on('draw', function () {
+            var s = (table.search() || '').trim();
+            var goster = currentView !== 'all' && currentView !== 'daily' && rzKodAramasi(s)
+                && table.rows({ search: 'applied' }).count() === 0;
+            if (goster) {
+                yazi.textContent = s + ' bu sekmede yok.';
+                bag.href = 'bookings.php?view=all&ara=' + encodeURIComponent(s);
+            }
+            not.classList.toggle('d-none', !goster);
+        });
+        var gelen = new URLSearchParams(location.search).get('ara');
+        if (gelen && gelen.trim()) table.search(gelen.trim()).draw();
+    })();
 
     // Önceki / Sonraki gün butonları
     function shiftDate(days) {
