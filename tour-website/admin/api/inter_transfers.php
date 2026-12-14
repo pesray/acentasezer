@@ -3,6 +3,8 @@
  * Inter Transfers API - Ara Transferler (Otelden Otele) AJAX CRUD işlemleri
  */
 
+require_once __DIR__ . '/../includes/rezervasyon_tarih.php'; // rzTarihleriDenetle: yıl 4 hane, 2026'dan önce tarih yok
+
 function saveInterPassengers($db, $interTransferId, $bookingNumber, $adultNames, $childNames) {
     $db->prepare("DELETE FROM booking_passengers WHERE inter_transfer_id = ?")->execute([$interTransferId]);
     $ins = $db->prepare("INSERT INTO booking_passengers (booking_id, inter_transfer_id, booking_number, passenger_type, full_name, sort_order) VALUES (NULL, ?, ?, ?, ?, ?)");
@@ -37,6 +39,7 @@ switch ($action) {
             if ($cName === '') {
                 jsonResponse(false, 'Müşteri adı zorunludur.');
             }
+            rzTarihleriDenetle([['pickup_date', 'Alınış tarihi']]); // yıl 4 hane, 2026'dan önce değil
 
             if (!$customerId) {
                 if ($cPhone === null || $cPhone === '') {
@@ -120,6 +123,7 @@ switch ($action) {
     case 'update':
         $id = (int)($_POST['id'] ?? 0);
         if (!$id) jsonResponse(false, 'Geçersiz ID');
+        rzTarihleriDenetle([['pickup_date', 'Alınış tarihi']]); // yıl 4 hane, 2026'dan önce değil — kaydetmeden önce
 
         try {
             $cName  = trim($_POST['customer_name'] ?? '');

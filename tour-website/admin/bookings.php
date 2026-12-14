@@ -3245,6 +3245,34 @@ function ajaxSubmit(form, onSuccess) {
         .finally(() => { if (btn) { btn.disabled = false; btn.innerHTML = orig; } });
 }
 
+// ─── Rezervasyon tarihleri (Sezer, 2026-12-15): yıl en fazla 4 hane, 01.01.2026'dan önce tarih yok ─────────
+// max = 9999-12-31 → yıl kutusuna 4 haneden fazla yazılamaz; min = 2026-01-01 → takvimde önceki günler kapalı,
+// daha önce bir tarih yazılırsa kaydetmez ve uyarır. Kapalı bölümün (ör. işaretsiz Depar) tarihi kaydedilmez,
+// denetime de girmez. Sunucu da ayrıca denetler (includes/rezervasyon_tarih.php).
+(function () {
+    var EN_ERKEN = '2026-01-01', EN_GEC = '9999-12-31';
+    var formlar = ['bookingEditForm', 'addBookingForm', 'addInterTransferForm']
+        .map(function (id) { return document.getElementById(id); }).filter(Boolean);
+    function tarihKutulari(f) { return f.querySelectorAll('input[type="date"]'); }
+    formlar.forEach(function (f) {
+        tarihKutulari(f).forEach(function (k) { k.min = EN_ERKEN; k.max = EN_GEC; });
+        // Kaydet'e basılınca (Enter dahil) görünmeyen tarih kutuları denetimden çıkar, hemen sonra geri gelir
+        f.addEventListener('click', function (e) {
+            if (!e.target.closest('[type="submit"]')) return;
+            tarihKutulari(f).forEach(function (k) { if (k.offsetParent === null) k.removeAttribute('min'); });
+            setTimeout(function () { tarihKutulari(f).forEach(function (k) { k.min = EN_ERKEN; }); }, 0);
+        }, true);
+        // Uygun olmayan tarih: Türkçe uyarı (tarayıcının kendi uyarısına ek olarak)
+        f.addEventListener('invalid', function (e) {
+            var k = e.target;
+            if (!k || k.type !== 'date') return;
+            var kutu = k.closest('[class*="col"]');
+            var ad = kutu && kutu.querySelector('label') ? kutu.querySelector('label').textContent.trim() : 'Tarih';
+            showToast(ad + ': ' + (k.validity.rangeUnderflow ? '01.01.2026 tarihinden önce olamaz.' : 'geçerli bir tarih girin (yıl 4 haneli).'), false);
+        }, true);
+    });
+})();
+
 document.getElementById('bookingEditForm').addEventListener('submit', function(e) {
     e.preventDefault();
     ajaxSubmit(this, function() {

@@ -3,6 +3,8 @@
  * Bookings API - AJAX CRUD işlemleri
  */
 
+require_once __DIR__ . '/../includes/rezervasyon_tarih.php'; // rzTarihleriDenetle: yıl 4 hane, 2026'dan önce tarih yok
+
 // Yolcuları kaydet (insert) — booking_id ve booking_number gerekli
 function savePassengers($db, $bookingId, $bookingNumber, $adultNames, $childNames) {
     $db->prepare("DELETE FROM booking_passengers WHERE booking_id = ?")->execute([$bookingId]);
@@ -33,6 +35,12 @@ switch ($action) {
             $hasReturn     = !empty($_POST['has_return']);
             // En az biri olmak zorunda; hiçbiri yoksa varsayılan geliş
             if (!$hasOutbound && !$hasReturn) $hasOutbound = true;
+
+            // Tarih denetimi (yıl 4 hane, 2026'dan önce değil) — hiçbir şey kaydedilmeden önce
+            rzTarihleriDenetle(array_filter([
+                $hasOutbound ? ['flight_date', 'Arrival uçuş tarihi'] : null,
+                $hasReturn ? ['return_flight_date', 'Depar uçuş tarihi'] : null,
+            ]));
 
             $cName = trim($_POST['customer_name'] ?? '');
             $cEmail = trim($_POST['customer_email'] ?? '');
@@ -171,6 +179,19 @@ switch ($action) {
         $hasReturn   = !empty($_POST['has_return']);
 
         if (!$outboundId && !$returnId) jsonResponse(false, 'Geçersiz ID');
+
+        // Tarih denetimi (yıl 4 hane, 2026'dan önce değil) — hiçbir şey kaydedilmeden önce.
+        // Tur: alınış tarihi; transfer: açık olan yönün uçuş tarihi (kapalı bölümün tarihi kaydedilmez, denetlenmez).
+        $stTur = $db->prepare("SELECT booking_type FROM bookings WHERE id = ?");
+        $stTur->execute([$outboundId ?: $returnId]);
+        if (($stTur->fetchColumn() ?: 'transfer') === 'tour') {
+            rzTarihleriDenetle([['pickup_date', 'Alınış tarihi']]);
+        } else {
+            rzTarihleriDenetle(array_filter([
+                $hasOutbound ? ['flight_date', 'Arrival uçuş tarihi'] : null,
+                $hasReturn ? ['return_flight_date', 'Depar uçuş tarihi'] : null,
+            ]));
+        }
 
         try {
             $cName = trim($_POST['customer_name'] ?? '');
