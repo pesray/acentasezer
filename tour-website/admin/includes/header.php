@@ -593,6 +593,15 @@ foreach ($panelRenkler as $renkKod => $renkBilgi) { $panelRenkKodlari[$renkKod] 
             border-color: var(--primary);
             background: var(--primary-light);
         }
+        /* Yenile düğmesi: yalnız panel uygulama olarak açılınca (masaüstü / telefon uygulamasının
+           penceresinde tarayıcının yenile düğmesi yok). Tarayıcı sekmesinde gizli. */
+        .topbar-icon-btn.panel-yenile-btn { display: none; }
+        @media (display-mode: standalone), (display-mode: minimal-ui), (display-mode: window-controls-overlay) {
+            .topbar-icon-btn.panel-yenile-btn { display: inline-flex; }
+        }
+        html.panel-uygulama .topbar-icon-btn.panel-yenile-btn { display: inline-flex; }
+        .panel-yenile-btn.donuyor i { animation: panel-yenile-don .7s linear infinite; }
+        @keyframes panel-yenile-don { to { transform: rotate(360deg); } }
         .topbar-icon-btn .badge-dot {
             position: absolute;
             top: 6px; right: 7px;
@@ -1057,6 +1066,21 @@ foreach ($panelRenkler as $renkKod => $renkBilgi) { $panelRenkKodlari[$renkKod] 
             <button type="button" id="sidebarToggle" title="Menüyü Aç/Kapat" aria-label="Menüyü Aç/Kapat">
                 <i class="bi bi-list"></i>
             </button>
+            <button type="button" id="panelYenileBtn" class="topbar-icon-btn panel-yenile-btn" title="Sayfayı yenile" aria-label="Sayfayı yenile">
+                <i class="bi bi-arrow-clockwise"></i>
+            </button>
+            <script>
+            (function () {
+                // iPhone ana ekran uygulaması: display-mode desteği eski sürümlerde yok, navigator.standalone ile anlaşılır
+                if (window.navigator.standalone === true) document.documentElement.classList.add('panel-uygulama');
+                var b = document.getElementById('panelYenileBtn');
+                b.addEventListener('click', function () {
+                    b.classList.add('donuyor');
+                    b.disabled = true;
+                    location.reload();
+                });
+            })();
+            </script>
             <?php if (isset($pageTitle)): ?>
             <div class="d-none d-md-block">
                 <div class="fw-semibold" style="font-size:.95rem;line-height:1.1;"><?= e($pageTitle) ?></div>
