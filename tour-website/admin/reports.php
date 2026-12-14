@@ -3,6 +3,12 @@
  * Raporlar › Genel rapor — tahmini ciro, net ciro, partner hakedişi, pass
  * Kurallar ve hesap: includes/rapor_ortak.php (rp_is_hesap, rp_genel_hesapla)
  * Bu sayfa yalnız OKUR; rezervasyon verisini değiştirmez.
+ *
+ * Görünüm (Sezer, 2026-12-14: "açıklamalara gerek yok, grafik"; örneklerden 1'in kartları seçildi):
+ *  - Üstte iş durumu çubuğu, her para birimine bir kart (net ciro büyük; kendimiz yaptık + pass çubuğu; tahmini / hakediş / bekleyen).
+ *  - Ayrıntılar sayfa açılışında YÜKLENMEZ (hızlı açılsın): Gidişat grafiği (çizgi), Aylık döküm, Transfer türü, Partnerler,
+ *    İşlem listesi düğmeye basınca bu sayfadan ?parca=... ile gelir.
+ *  - Hakedişi başka para biriminde girilen işin pass'ı işin para biriminde (işin tarihindeki TCMB kuru, tam birime yuvarlanır).
  */
 
 require_once __DIR__ . '/includes/auth.php';
@@ -18,9 +24,13 @@ if (($_GET['export'] ?? '') === 'csv') {
     rp_csv_gonder($rows, 'rapor');
 }
 
-// Kur yalnız hakedişi farklı para biriminde girilmiş iş varsa çekilir
+// Kur yalnız hakedişi farklı para biriminde girilmiş iş varsa: güncel kur + işlerin tarihlerindeki kurlar
 $kurGerekli = rp_kur_gerekli($rows);
 $kur = $kurGerekli ? rp_kurlar() : null;
+if ($kurGerekli) rp_kur_gecmis_hazirla($db, rp_kur_gecmis_tarihler($rows));
+if (($_GET['export'] ?? '') === 'kontrol') {
+    rp_kontrol_csv_gonder($rows, $kur); // kontrol edilmesi gereken işlerin Excel listesi
+}
 $h = rp_genel_hesapla($rows, $kur);
 $say = $h['say'];
 
@@ -30,12 +40,12 @@ foreach ($pbler as $pb) $pbSayi[$pb] = $h['ozet'][$pb]['tahmini']['n'];
 $aktifPb = $pbler[0] ?? '';
 if ($pbSayi) { $sirali = $pbSayi; arsort($sirali); $aktifPb = (string)key($sirali); } // en çok işin olduğu para birimi
 
-$tahminiN = $say['yapildi'] + $say['disari'] + $say['bekleyen'];
-$gercekN = $say['yapildi'] + $say['disari'];
-$oran = $tahminiN > 0 ? round($gercekN * 100 / $tahminiN) : 0;
-
 $alanlar = ['tahmini' => 'Tahmini ciro', 'net' => 'Net ciro', 'hakedis' => 'Partner hakedişi', 'pass' => 'Pass'];
+$AY_KISA = ['01' => 'Oca', '02' => 'Şub', '03' => 'Mar', '04' => 'Nis', '05' => 'May', '06' => 'Haz',
+            '07' => 'Tem', '08' => 'Ağu', '09' => 'Eyl', '10' => 'Eki', '11' => 'Kas', '12' => 'Ara'];
 
+function rg_sayi($n) { return number_format((int)$n, 0, ',', '.'); }
+function rg_yuzde($a, $b) { return $b > 0 ? '%' . round($a * 100 / $b) : '%0'; }
 /** Satır toplamı için: bir kümeyi diğerine ekle */
 function rp_alan_topla(&$hedef, $set) {
     foreach ($set as $alan => $b) {
@@ -43,51 +53,385 @@ function rp_alan_topla(&$hedef, $set) {
         $hedef[$alan]['t'] += $b['t'];
     }
 }
+/** Birden çok para biriminde tutar: "1.500 ₺ · 30 €" */
+function rg_coklu($tutarlar) {
+    $sifirsiz = array_filter($tutarlar, function ($v) { return abs($v) >= 0.005; }); // "0 £" yazmasın
+    if ($sifirsiz) $tutarlar = $sifirsiz;
+    if (!$tutarlar) return '<span class="text-body-secondary">—</span>';
+    $p = [];
+    foreach (rp_sirala_anahtar(array_keys($tutarlar)) as $pb) {
+        $yazi = e(rp_para($tutarlar[$pb], $pb));
+        $p[] = $tutarlar[$pb] <= -0.005 ? '<span class="text-danger">' . $yazi . '</span>' : $yazi;
+    }
+    return implode(' · ', $p);
+}
+/** Sıralama için çok para birimli tutarın yaklaşık ₺ karşılığı (yalnız sıralama; ekranda görünmez) */
+function rg_sira_degeri($tutarlar) {
+    global $kur;
+    $t = 0.0;
+    foreach ($tutarlar as $pb => $v) $t += $v * (float)($kur['kur'][$pb] ?? 1);
+    return number_format($t, 2, '.', '');
+}
+
+/**
+ * Bölümlü çubuk (bir bütünün parçaları). Tutar bloğa sığarsa içinde, sığmazsa göstergede yazılır (rp_js ölçer).
+ * $parcalar: [['ad', 'deger', 'yazi', 'renk' (mavi|turuncu|gri), 'ipucu']]
+ */
+function rg_seg($parcalar, $baslik) {
+    static $no = 0;
+    $no++;
+    $top = 0.0;
+    foreach ($parcalar as $p) $top += max(0, $p['deger']);
+    $aria = [];
+    foreach ($parcalar as $p) $aria[] = $p['ad'] . ' ' . $p['yazi'];
+    ?>
+    <div class="rp-seg" role="img" aria-label="<?= e($baslik . ': ' . implode(', ', $aria)) ?>">
+        <?php if ($top <= 0): ?><div class="rp-seg-bos"></div><?php endif; ?>
+        <?php foreach ($parcalar as $i => $p): if ($p['deger'] <= 0 || $top <= 0) continue; ?>
+        <div class="rp-seg-blok rp-r-<?= e($p['renk']) ?>" style="flex: <?= number_format($p['deger'] / $top * 100, 3, '.', '') ?> 1 0%" tabindex="0"
+             data-seg="<?= $no . '-' . $i ?>" data-ipucu="<?= e($p['ipucu']) ?>"><span><?= e($p['yazi']) ?></span></div>
+        <?php endforeach; ?>
+    </div>
+    <div class="rp-lejant">
+        <?php foreach ($parcalar as $i => $p): ?>
+        <span><i class="rp-r-<?= e($p['renk']) ?>"></i><?= e($p['ad']) ?><b data-seg-deger="<?= $no . '-' . $i ?>" <?= $p['deger'] > 0 ? 'hidden' : '' ?>><?= e($p['yazi']) ?></b></span>
+        <?php endforeach; ?>
+    </div>
+    <?php
+}
+
+/**
+ * Bir para biriminin zaman dizisi (net ciro, kendimiz yaptık, pass, hakediş — hepsi işin para biriminde).
+ * Aralıkta 2 aydan fazla varsa ay ay, değilse gün gün. İleri tarihli ve henüz kazancı olmayan aylar, tarihsizler dışarıda.
+ */
+function rg_dizi($isler, $pb) {
+    global $AY_KISA;
+    $bos = ['net' => 0.0, 'pass' => 0.0, 'hk' => 0.0, 'yapN' => 0, 'passN' => 0];
+    $gun = [];
+    foreach ($isler as $x) {
+        $t = (string)$x['tarih'];
+        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $t) || $t === '0000-00-00') continue;
+        if (!isset($gun[$t])) $gun[$t] = $bos;
+        if ($x['net'] && $x['net'][0] === $pb) {
+            $gun[$t]['net'] += $x['net'][1];
+            if ($x['k'] === 'yapildi') $gun[$t]['yapN']++;
+        }
+        if ($x['pass'] && $x['pass'][0] === $pb) { $gun[$t]['pass'] += $x['pass'][1]; $gun[$t]['passN']++; }
+        if ($x['hakedis'] && $x['hakedis'][0] === $pb) $gun[$t]['hk'] += $x['hakedis'][1];
+    }
+    ksort($gun);
+    $ay = [];
+    foreach ($gun as $t => $g) {
+        $ym = substr($t, 0, 7);
+        if (!isset($ay[$ym])) $ay[$ym] = $bos;
+        foreach ($g as $k => $v) $ay[$ym][$k] += $v;
+    }
+    $bu = date('Y-m');
+    foreach ($ay as $ym => $a) {
+        if ($ym > $bu && abs($a['net']) < 0.005 && abs($a['hk']) < 0.005) unset($ay[$ym]);
+    }
+    $nokta = function ($a, $kisa, $uzun) {
+        return $a + ['yap' => $a['net'] - $a['pass'], 'kisa' => $kisa, 'uzun' => $uzun];
+    };
+    $o = [];
+    if (count($ay) > 2) {
+        foreach ($ay as $ym => $a) $o[$ym] = $nokta($a, ($AY_KISA[substr($ym, 5, 2)] ?? '') . ' ' . substr($ym, 0, 4), rp_ay_ad($ym));
+        return ['tur' => 'ay', 'noktalar' => $o];
+    }
+    if (!$ay) return ['tur' => 'gun', 'noktalar' => []];
+    // Gün gün: ilk ayın 1'inden son ayın sonuna (içinde bulunduğumuz aysa bugüne ya da son işe kadar)
+    $ayAnahtar = array_keys($ay);
+    $ilkAy = $ayAnahtar[0];
+    $sonAy = $ayAnahtar[count($ayAnahtar) - 1];
+    $bas = new DateTime($ilkAy . '-01');
+    $son = new DateTime($sonAy . '-01');
+    $son->modify('last day of this month');
+    if ($sonAy === $bu) {
+        $sonVeri = '';
+        foreach ($gun as $t => $_) if (isset($ay[substr($t, 0, 7)])) $sonVeri = $t;
+        $son = new DateTime(max(date('Y-m-d'), $sonVeri));
+    }
+    for ($d = clone $bas; $d <= $son; $d->modify('+1 day')) {
+        $t = $d->format('Y-m-d');
+        if (!isset($ay[substr($t, 0, 7)])) continue;
+        $o[$t] = $nokta($gun[$t] ?? $bos, $d->format('j') . ' ' . ($AY_KISA[$d->format('m')] ?? ''), $d->format('j') . ' ' . rp_ay_ad(substr($t, 0, 7)));
+    }
+    return ['tur' => 'gun', 'noktalar' => $o];
+}
+
+/** Eksen için yuvarlak üst değer ve çizgiler (0 dahil, ~4 aralık) */
+function rg_olcek($max) {
+    if ($max <= 0) return [1.0, [0.0]];
+    $ham = $max / 4;
+    $us = pow(10, floor(log10($ham)));
+    $adim = 10 * $us;
+    foreach ([1, 2, 2.5, 5, 10] as $c) { if ($c * $us >= $ham) { $adim = $c * $us; break; } }
+    if ($adim < 1) $adim = 1.0;
+    $ust = ceil($max / $adim - 1e-9) * $adim;
+    $t = [];
+    for ($v = 0.0; $v <= $ust + 1e-9; $v += $adim) $t[] = $v;
+    return [$ust, $t];
+}
+
+/** Çizgi grafiği (gidişat): bir ölçünün aylara / günlere göre seyri. $renk: net | mavi | turuncu | gri */
+function rg_cizgi($noktalar, $alan, $baslik, $renk, $pb, $toplam) {
+    $kod = ['net' => 'n', 'mavi' => 'm', 'turuncu' => 't', 'gri' => 'g'][$renk];
+    $d = [];
+    foreach ($noktalar as $k => $a) $d[$k] = $a[$alan];
+    $n = count($d);
+    $max = $n ? max(0, max($d)) : 0;
+    list($ust, $tikler) = rg_olcek($max);
+    $xy = [];
+    $i = 0;
+    foreach ($d as $v) {
+        $xy[] = [round(($i + 0.5) / $n * 100, 3), round(100 - max(0, $v) / $ust * 100, 3)];
+        $i++;
+    }
+    $cizgi = implode(' ', array_map(function ($p) { return $p[0] . ',' . $p[1]; }, $xy));
+    $alanYol = $n ? 'M' . $xy[0][0] . ',100 L' . implode(' L', array_map(function ($p) { return $p[0] . ',' . $p[1]; }, $xy)) . ' L' . $xy[$n - 1][0] . ',100 Z' : '';
+    $etiketler = array_values($noktalar);
+    ?>
+    <div class="rp-cizgi rp-c-<?= e($renk) ?>">
+        <div class="rp-cizgi-ust"><span class="rp-label"><?= e($baslik) ?></span><b><?= e(rp_para($toplam, $pb)) ?></b></div>
+        <?php if (!$n): ?>
+        <div class="text-body-secondary py-4 small">Bu aralıkta veri yok.</div>
+        <?php else: ?>
+        <div class="rp-cizgi-alan" role="img" aria-label="<?= e($baslik . ': ' . $etiketler[0]['uzun'] . ' – ' . $etiketler[$n - 1]['uzun']) ?>">
+            <?php foreach ($tikler as $t): ?>
+            <div class="rp-cizgi-izgara <?= $t <= 0 ? 'rp-taban' : '' ?>" style="bottom: <?= round($t / $ust * 100, 3) ?>%"><?php if ($t > 0): ?><span><?= e(number_format($t, 0, ',', '.')) ?></span><?php endif; ?></div>
+            <?php endforeach; ?>
+            <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+                <path d="<?= e($alanYol) ?>"/>
+                <?php if ($n > 1): ?><polyline points="<?= e($cizgi) ?>"/><?php endif; ?>
+            </svg>
+            <div class="rp-cizgi-bantlar">
+                <?php $i = 0; foreach ($noktalar as $a):
+                    $ipucu = $a['uzun'] . "\n[" . $kod . ']' . $baslik . ' ' . rp_para($a[$alan], $pb);
+                    if ($alan === 'net') $ipucu .= "\n[m]Kendimiz yaptık " . rp_para($a['yap'], $pb) . "\n[t]Pass " . rp_para($a['pass'], $pb);
+                    if ($alan === 'yap' && $a['yapN']) $ipucu .= ' · ' . $a['yapN'] . ' iş';
+                    if ($alan === 'pass' && $a['passN']) $ipucu .= ' · ' . $a['passN'] . ' iş'; ?>
+                <div class="rp-cizgi-bant <?= $i === $n - 1 ? 'rp-son' : '' ?>" tabindex="0" data-ipucu="<?= e($ipucu) ?>">
+                    <i class="rp-cizgi-nokta" style="bottom: <?= round(100 - $xy[$i][1], 3) ?>%"></i>
+                </div>
+                <?php $i++; endforeach; ?>
+            </div>
+        </div>
+        <div class="rp-cizgi-x"><span><?= e($etiketler[0]['kisa']) ?></span><?php if ($n > 1): ?><span><?= e($etiketler[$n - 1]['kisa']) ?></span><?php endif; ?></div>
+        <?php endif; ?>
+    </div>
+    <?php
+}
+
+/** Telefonda kart görünümü için hücre (sonradan yüklenen tablolarda sütun adı sunucuda yazılır) */
+function rg_td($etiket, $icerik, $sinif = '') {
+    return '<td class="' . $sinif . '" data-label="' . e($etiket) . '">' . $icerik . '</td>';
+}
+/** Aylık döküm ve transfer türü tabloları (aynı sütunlar) */
+function rg_alan_tablosu($satirlar, $ilkBaslik, $pb) {
+    global $alanlar;
+    if (!$satirlar) { echo '<div class="text-center text-body-secondary py-4">Bu para biriminde transfer yok.</div>'; return; }
+    $top = rp_bos_alan(); ?>
+    <div class="table-responsive">
+        <table class="table table-hover rp-table mb-0 mobil-kart">
+            <thead class="table-light">
+                <tr>
+                    <th><?= e($ilkBaslik) ?></th>
+                    <th class="text-end">İş</th>
+                    <?php foreach ($alanlar as $ad): ?><th class="text-end"><?= e($ad) ?></th><?php endforeach; ?>
+                </tr>
+            </thead>
+            <tbody>
+                <?php foreach ($satirlar as $ad => $a): rp_alan_topla($top, $a); ?>
+                <tr>
+                    <?= rg_td($ilkBaslik, e($ad), 'fw-semibold mk-baslik') ?>
+                    <?= rg_td('İş', (string)(int)$a['tahmini']['n'], 'text-end') ?>
+                    <?php foreach ($alanlar as $alan => $baslik): ?>
+                    <?= rg_td($baslik, rp_tutar($a[$alan], $pb), 'text-end' . ($alan === 'net' ? ' rp-col-gercek' : '')) ?>
+                    <?php endforeach; ?>
+                </tr>
+                <?php endforeach; ?>
+            </tbody>
+            <tfoot>
+                <tr>
+                    <?= rg_td($ilkBaslik, 'TOPLAM', 'mk-baslik') ?>
+                    <?= rg_td('İş', (string)(int)$top['tahmini']['n'], 'text-end') ?>
+                    <?php foreach ($alanlar as $alan => $baslik): ?>
+                    <?= rg_td($baslik, rp_tutar($top[$alan], $pb), 'text-end' . ($alan === 'net' ? ' rp-col-gercek' : '')) ?>
+                    <?php endforeach; ?>
+                </tr>
+            </tfoot>
+        </table>
+    </div>
+    <?php
+}
+
+/* ------------------------------------------------------------------ */
+/*  Ayrıntılar: düğmeye basınca bu sayfadan parça olarak gelir           */
+/* ------------------------------------------------------------------ */
+$parca = isset($_GET['parca']) && is_string($_GET['parca']) ? $_GET['parca'] : '';
+if ($parca !== '') {
+    header('Content-Type: text/html; charset=utf-8');
+    header('Cache-Control: no-store');
+    $pb = isset($_GET['pb']) && is_string($_GET['pb']) && in_array($_GET['pb'], $pbler, true) ? $_GET['pb'] : $aktifPb;
+    if (!$pbler) { echo '<div class="text-center text-body-secondary py-4">Bu aralıkta transfer yok.</div>'; exit; }
+
+    if ($parca === 'gidisat') {
+        $o = $h['ozet'][$pb];
+        $dizi = rg_dizi($h['isler'][$pb] ?? [], $pb);
+        $yapT = $h['kart'][$pb]['yapildi']['t'] ?? 0.0; ?>
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-1">
+            <span class="fw-semibold"><?= e(($pbAd[$pb] ?? $pb)) ?> · <?= $dizi['tur'] === 'ay' ? 'aylara göre' : 'günlere göre' ?></span>
+        </div>
+        <div class="row row-cols-1 row-cols-md-2 g-4">
+            <div class="col"><?php rg_cizgi($dizi['noktalar'], 'net', 'Net ciro', 'net', $pb, $o['net']['t']); ?></div>
+            <div class="col"><?php rg_cizgi($dizi['noktalar'], 'yap', 'Kendimiz yaptık', 'mavi', $pb, $yapT); ?></div>
+            <div class="col"><?php rg_cizgi($dizi['noktalar'], 'pass', 'Pass', 'turuncu', $pb, $o['pass']['t']); ?></div>
+            <div class="col"><?php rg_cizgi($dizi['noktalar'], 'hk', 'Partner hakedişi', 'gri', $pb, $o['hakedis']['t']); ?></div>
+        </div>
+        <?php
+    } elseif ($parca === 'aylik') {
+        $ay = $h['aylar'][$pb] ?? [];
+        krsort($ay);
+        $satir = [];
+        foreach ($ay as $ym => $a) $satir[rp_ay_ad($ym)] = $a;
+        rg_alan_tablosu($satir, 'Ay', $pb);
+    } elseif ($parca === 'tur') {
+        $satir = [];
+        foreach (['arrival', 'depar', 'ara'] as $tk) if (isset($h['tipler'][$pb][$tk])) $satir[$tipAd[$tk]] = $h['tipler'][$pb][$tk];
+        rg_alan_tablosu($satir, 'Tür', $pb);
+    } elseif ($parca === 'partner') {
+        $pt = $h['partner'];
+        uasort($pt, function ($a, $b) { return $b['n'] - $a['n']; });
+        if (!$pt) { echo '<div class="text-center text-body-secondary py-4">Bu aralıkta dışarıya verilen iş yok.</div>'; exit; }
+        $tN = 0; $tVer = []; $tPass = [];
+        foreach ($pt as $p) {
+            $tN += $p['n'];
+            foreach ($p['verilen'] as $k => $v) $tVer[$k] = ($tVer[$k] ?? 0.0) + $v;
+            foreach ($p['pass'] as $k => $v) $tPass[$k] = ($tPass[$k] ?? 0.0) + $v;
+        } ?>
+        <div class="table-responsive">
+            <table class="table table-hover rp-table rp-dt mb-0 w-100">
+                <thead class="table-light">
+                    <tr>
+                        <th>Partner</th>
+                        <th class="text-end">Verilen iş</th>
+                        <th class="text-end">Verilen tutar <small class="text-body-secondary fw-normal text-lowercase">(partnere)</small></th>
+                        <th class="text-end">Pass <small class="text-body-secondary fw-normal text-lowercase">(bize kalan)</small></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <?php foreach ($pt as $pad => $p): ?>
+                    <tr>
+                        <td class="fw-semibold"><?= e($pad) ?></td>
+                        <td class="text-end"><?= (int)$p['n'] ?></td>
+                        <td class="text-end" data-order="<?= rg_sira_degeri($p['verilen']) ?>"><?= rg_coklu($p['verilen']) ?></td>
+                        <td class="text-end fw-semibold" data-order="<?= rg_sira_degeri($p['pass']) ?>"><?= rg_coklu($p['pass']) ?></td>
+                    </tr>
+                    <?php endforeach; ?>
+                </tbody>
+                <tfoot>
+                    <tr>
+                        <td>TOPLAM (<?= count($pt) ?> partner)</td>
+                        <td class="text-end"><?= (int)$tN ?></td>
+                        <td class="text-end"><?= rg_coklu($tVer) ?></td>
+                        <td class="text-end"><?= rg_coklu($tPass) ?></td>
+                    </tr>
+                </tfoot>
+            </table>
+        </div>
+        <?php
+    } elseif ($parca === 'liste') {
+        $is = $h['isler'][$pb] ?? [];
+        if (!$is) { echo '<div class="text-center text-body-secondary py-4">Bu para biriminde transfer yok.</div>'; exit; } ?>
+        <table class="table table-hover rp-table rp-isler mb-0 w-100" data-pb="<?= e($pb) ?>">
+            <thead class="table-light">
+                <tr>
+                    <th>Tarih</th>
+                    <th>Rez. No</th>
+                    <th>Tür</th>
+                    <th>Müşteri</th>
+                    <th>Güzergah</th>
+                    <th>Durum</th>
+                    <th class="text-end">İş bedeli</th>
+                    <th class="text-end">Partner hakedişi</th>
+                    <th class="text-end">Net ciroya giren</th>
+                    <th>Partner</th>
+                </tr>
+            </thead>
+            <tbody>
+                <?php foreach ($is as $x):
+                    $hkBu = $x['hakedis'] ? $x['hakedis'][1] : 0.0;
+                    $netBu = $x['net'] ? $x['net'][1] : 0.0;
+                    $kurYazi = rp_cevrim_kur_yazi($x); ?>
+                <tr data-bedel="<?= number_format($x['bedel'], 2, '.', '') ?>" data-hk="<?= number_format($hkBu, 2, '.', '') ?>" data-net="<?= number_format($netBu, 2, '.', '') ?>" data-ek="0" data-k="<?= $x['k'] ?>" data-kad="<?= e($katAd[$x['k']]) ?>">
+                    <td data-order="<?= e((string)$x['tarih']) ?>"><?= $x['tarih'] ? e(date('d.m.Y', strtotime($x['tarih']))) : '—' ?></td>
+                    <td><?= e($x['no']) ?></td>
+                    <td><?= e($tipAd[$x['tip']]) ?></td>
+                    <td><?= e($x['musteri']) ?></td>
+                    <td><?= e($x['guzergah']) ?></td>
+                    <td><span class="badge bg-<?= $katRenk[$x['k']] ?>-subtle text-<?= $katRenk[$x['k']] ?>-emphasis"><?= e($katAd[$x['k']]) ?></span></td>
+                    <td class="text-end" data-order="<?= number_format($x['bedel'], 2, '.', '') ?>"><?= e(rp_para($x['bedel'], $pb)) ?></td>
+                    <td class="text-end" data-order="<?= number_format($hkBu, 2, '.', '') ?>"<?= $kurYazi !== '' ? ' title="' . e('Kur: ' . $kurYazi) . '"' : '' ?>>
+                        <?php if ($x['k'] !== 'disari'): ?>
+                        <?php elseif (!$x['verilen']): ?>
+                        <span class="text-warning-emphasis" title="Verilen Tutar girilmemiş">girilmemiş</span>
+                        <?php else: ?>
+                        <?= e(rp_para($x['verilen'][1], $x['verilen'][0])) ?>
+                        <?php if ($x['cevrim']): ?><span class="rp-n">≈ <?= e(rp_para($x['cevrim'][2], $pb)) ?></span><?php elseif ($x['kurYok']): ?><span class="rp-n text-warning-emphasis">kur yok</span><?php endif; ?>
+                        <?php endif; ?>
+                    </td>
+                    <td class="text-end fw-semibold" data-order="<?= number_format($netBu, 2, '.', '') ?>"<?= $kurYazi !== '' ? ' title="' . e('Kur: ' . $kurYazi) . '"' : '' ?>>
+                        <?php if ($x['k'] === 'bekleyen'): ?>
+                        <span class="text-body-secondary fw-normal">— bekliyor</span>
+                        <?php elseif ($x['kurYok']): ?>
+                        <span class="text-warning-emphasis fw-normal" title="Döviz kuru alınamadı">kur yok</span>
+                        <?php else: ?>
+                        <span class="<?= $netBu <= -0.005 ? 'text-danger' : '' ?>"><?= e(rp_para($netBu, $pb)) ?></span>
+                        <?php if ($x['k'] === 'disari'): ?><span class="rp-n">pass</span><?php endif; ?>
+                        <?php endif; ?>
+                    </td>
+                    <td><?= e($x['partner']) ?></td>
+                </tr>
+                <?php endforeach; ?>
+            </tbody>
+            <tfoot>
+                <tr>
+                    <td colspan="2" class="rp-f-n"><?= count($is) ?> işlem</td>
+                    <td colspan="4" class="rp-f-kat"></td>
+                    <td class="text-end rp-f-bedel"></td>
+                    <td class="text-end rp-f-hk"></td>
+                    <td class="text-end rp-f-net"></td>
+                    <td></td>
+                </tr>
+            </tfoot>
+        </table>
+        <?php
+    } else {
+        http_response_code(400);
+        echo '<div class="alert alert-warning mb-0">Bilinmeyen bölüm.</div>';
+    }
+    exit;
+}
 
 $pageTitle = 'Raporlar';
 require_once __DIR__ . '/includes/header.php';
 rp_stil();
 rp_ust('genel');
+$tumN = $say['yapildi'] + $say['disari'] + $say['bekleyen'];
 ?>
 
-<!-- İş sayıları (para biriminden bağımsız) -->
-<div class="row row-cols-2 row-cols-md-3 row-cols-xl-5 g-3 mb-4">
-    <?php
-    $kartlar = [
-        ['Toplam transfer', $tahminiN, 'tahmini ciroya giren', 'bi-calculator', 'primary'],
-        ['Gerçekleşen', $gercekN, 'yapıldı + dışarıya verildi', 'bi-cash-stack', 'success'],
-        ['Kendimiz yaptık', $say['yapildi'], '"İş yapıldı" işaretli', 'bi-check2-circle', 'success'],
-        ['Dışarıya verildi', $say['disari'], 'partnere verilen', 'bi-box-arrow-up-right', 'info'],
-        ['Bekleyen', $say['bekleyen'], 'henüz işaretlenmedi', 'bi-hourglass-split', 'warning'],
-    ];
-    foreach ($kartlar as $i => $kt): ?>
-    <div class="col">
-        <div class="card stat-card h-100">
-            <div class="card-body">
-                <div class="d-flex justify-content-between gap-2">
-                    <div>
-                        <div class="rp-label"><?= e($kt[0]) ?></div>
-                        <div class="rp-big" data-sayi="<?= e($kt[0]) ?>"><?= (int)$kt[1] ?></div>
-                        <div class="rp-note"><?= e($kt[2]) ?></div>
-                    </div>
-                    <div class="stat-icon bg-<?= $kt[4] ?>-subtle text-<?= $kt[4] ?>"><i class="bi <?= $kt[3] ?>"></i></div>
-                </div>
-                <?php if ($i === 1): ?>
-                <div class="progress rp-progress mt-2" role="progressbar" aria-label="Gerçekleşme" aria-valuenow="<?= (int)$oran ?>" aria-valuemin="0" aria-valuemax="100">
-                    <div class="progress-bar bg-success" style="width: <?= (int)$oran ?>%"></div>
-                </div>
-                <div class="rp-note mt-1">%<?= (int)$oran ?> gerçekleşti</div>
-                <?php endif; ?>
-            </div>
-        </div>
-    </div>
-    <?php endforeach; ?>
-</div>
+<div class="rp-sayfa">
 
 <?php if ($h['kurYok'] > 0): ?>
 <div class="alert alert-warning d-flex gap-2 align-items-start" role="alert" id="rpKurUyari">
     <i class="bi bi-exclamation-triangle-fill mt-1"></i>
-    <div><strong>Güncel döviz kuru alınamadı</strong> (TCMB'ye ulaşılamadı). Hakedişi farklı para biriminde girilen <strong><?= (int)$h['kurYok'] ?> işin</strong> pass'ı hesaplanamadı; bu işler net ciroya ve pass'a eklenmedi (partner hakedişinde görünür). Birkaç dakika sonra sayfayı yenileyin.</div>
+    <div><strong>Döviz kuru alınamadı</strong> (TCMB'ye ulaşılamadı). Hakedişi farklı para biriminde girilen <strong><?= (int)$h['kurYok'] ?> işin</strong> pass'ı hesaplanamadı; bu işler net ciroya eklenmedi. Birkaç dakika sonra sayfayı yenileyin.</div>
+</div>
+<?php endif; ?>
+<?php if ($h['kurBugunle'] > 0): ?>
+<div class="alert alert-warning d-flex gap-2 align-items-start" role="alert" id="rpKurBugunle">
+    <i class="bi bi-exclamation-triangle-fill mt-1"></i>
+    <div><strong><?= (int)$h['kurBugunle'] ?> işte işin günündeki kur henüz alınamadı</strong>; şimdilik bugünün kuru kullanıldı. Birkaç dakika sonra sayfayı yenileyince tamamlanır.</div>
 </div>
 <?php endif; ?>
 
@@ -95,344 +439,108 @@ rp_ust('genel');
 <div class="card table-card mb-4"><div class="card-body text-center text-body-secondary py-5">Bu aralıkta transfer yok.</div></div>
 <?php else: ?>
 
-<!-- Ciro özeti: her para birimi kendi satırında -->
-<div class="card table-card mb-4">
-    <div class="card-header bg-white py-3">
-        <h6 class="mb-0 fw-bold"><i class="bi bi-wallet2 me-2"></i>Ciro özeti — para birimine göre</h6>
+<!-- İş durumu (para biriminden bağımsız sayılar) -->
+<div class="card rp-kart mb-3" id="rpIsDurumu"><div class="card-body">
+    <div class="d-flex justify-content-between align-items-baseline flex-wrap gap-2 mb-2">
+        <div><span class="rp-orta" data-sayi="toplam"><?= rg_sayi($tumN) ?></span> <span class="rp-note">transfer</span></div>
+        <span class="rp-note"><?= e(rg_yuzde($say['yapildi'] + $say['disari'], $tumN)) ?> tamamlandı</span>
     </div>
-    <div class="card-body">
-        <div class="table-responsive">
-            <table class="table rp-table rp-ozet mb-2 mobil-kart" id="rpOzet">
-                <thead class="table-light">
-                    <tr>
-                        <th>Para birimi</th>
-                        <?php foreach ($alanlar as $alan => $ad): ?>
-                        <th class="text-end"><?= e($ad) ?></th>
-                        <?php endforeach; ?>
-                    </tr>
-                </thead>
-                <tbody>
-                    <?php $topN = array_fill_keys(array_keys($alanlar), 0);
-                    foreach ($pbler as $pb):
-                        $o = $h['ozet'][$pb]; ?>
-                    <tr>
-                        <td><span class="rp-pb"><span class="rp-pb-sem"><?= e($pbSem[$pb] ?? $pb) ?></span><?= e($pb) ?> <span class="fw-normal text-body-secondary small"><?= e($pbAd[$pb] ?? '') ?></span></span></td>
-                        <?php foreach ($alanlar as $alan => $ad):
-                            $b = $o[$alan];
-                            $topN[$alan] += $b['n']; ?>
-                        <td class="text-end <?= $alan === 'net' ? 'rp-col-gercek' : '' ?>" data-k="<?= $alan ?>" data-pb="<?= e($pb) ?>" data-t="<?= number_format($b['t'], 2, '.', '') ?>" data-n="<?= (int)$b['n'] ?>">
-                            <?= rp_tutar($b, $pb) ?>
-                            <?php if ($b['n'] > 0): ?><span class="rp-n"><?= (int)$b['n'] ?> iş</span><?php endif; ?>
-                        </td>
-                        <?php endforeach; ?>
-                    </tr>
-                    <?php endforeach; ?>
-                </tbody>
-                <tfoot>
-                    <tr>
-                        <td>Toplam iş sayısı</td>
-                        <?php foreach ($alanlar as $alan => $ad): ?>
-                        <td class="text-end"><?= (int)$topN[$alan] ?> iş</td>
-                        <?php endforeach; ?>
-                    </tr>
-                </tfoot>
-            </table>
-        </div>
-        <div class="rp-note">
-            <strong>Tahmini ciro</strong> = sisteme girilen işlerin bedeli, her iş kendi para biriminde (potansiyel kazanç) ·
-            <strong>Net ciro</strong> = "iş yapıldı" işlerin bedelinin tamamı + dışarıya verilen işlerin pass'ı ·
-            <strong>Partner hakedişi</strong> = işi dışarıya verdiğimiz tutar ·
-            <strong>Pass</strong> = iş bedeli − partner hakedişi (ör. 40 € iş, dışarıya 30 € → hakediş 30 €, pass 10 €).
-            Dışarıya verilen ve "iş yapıldı" da işaretli iş net ciroya bir kez (pass olarak) girer.
-            Para birimleri birbirine eklenmez.
-        </div>
-        <?php if ($kur && $h['cevrilen'] > 0): ?>
-        <div class="rp-note mt-2" id="rpKur" data-kur="<?= e(json_encode($kur['kur'])) ?>" data-tarih="<?= e($kur['tarih']) ?>" data-cevrilen="<?= (int)$h['cevrilen'] ?>">
-            <i class="bi bi-currency-exchange me-1"></i><strong>Kur:</strong> <?= e($kur['kaynak']) ?><?= $kur['tarih'] !== '' ? ' ' . e($kur['tarih']) : '' ?> —
-            <?= e(rp_kur_yazi($kur, 'EUR')) ?> · <?= e(rp_kur_yazi($kur, 'USD')) ?> · <?= e(rp_kur_yazi($kur, 'GBP')) ?>.
-            <?php if (!empty($kur['eski'])): ?><span class="text-warning-emphasis" id="rpKurEski">TCMB'ye şu an ulaşılamadı; en son alınan kur kullanıldı.</span><?php endif; ?>
-            Hakedişi farklı para biriminde girilen <strong><?= (int)$h['cevrilen'] ?> işte</strong> iş bedeli bu güncel kurla hakediş para birimine çevrildi
-            (ör. 40 € iş, 1.500 ₺ hakediş: 40 € × kur − 1.500 ₺ = pass ₺); pass o para biriminde net ciroya eklendi.
-            Bu işlerin bedeli kendi para biriminin tahmini cirosunda kalır; bu yüzden bir para biriminin net cirosu tahmini cirosundan büyük olabilir.
-            Kurla çevrilen tutarlar kuruşlu çıkabilir.
-        </div>
-        <?php endif; ?>
+    <?php rg_seg([
+        ['ad' => 'Kendimiz yaptık', 'deger' => $say['yapildi'], 'yazi' => rg_sayi($say['yapildi']), 'renk' => 'mavi',
+         'ipucu' => "Kendimiz yaptık\n" . rg_sayi($say['yapildi']) . ' iş · ' . rg_yuzde($say['yapildi'], $tumN)],
+        ['ad' => 'Dışarıya verildi', 'deger' => $say['disari'], 'yazi' => rg_sayi($say['disari']), 'renk' => 'turuncu',
+         'ipucu' => "Dışarıya verildi\n" . rg_sayi($say['disari']) . ' iş · ' . rg_yuzde($say['disari'], $tumN)],
+        ['ad' => 'Bekleyen', 'deger' => $say['bekleyen'], 'yazi' => rg_sayi($say['bekleyen']), 'renk' => 'gri',
+         'ipucu' => "Bekleyen\n" . rg_sayi($say['bekleyen']) . ' iş · ' . rg_yuzde($say['bekleyen'], $tumN)],
+    ], 'İş durumu'); ?>
+</div></div>
+
+<!-- Para birimi kartları: her para birimi kendi kartında, birbirine eklenmez -->
+<div class="row row-cols-1 row-cols-md-2 <?= count($pbler) >= 3 ? 'row-cols-xxl-' . min(4, count($pbler)) : '' ?> g-3 mb-4" id="rpKartlar">
+    <?php foreach ($pbler as $pb):
+        $o = $h['ozet'][$pb];
+        $yapB = $h['kart'][$pb]['yapildi'] ?? ['n' => 0, 't' => 0.0];
+        $bek = $h['kart'][$pb]['bekleyen'] ?? ['n' => 0, 't' => 0.0]; ?>
+    <div class="col">
+        <div class="card rp-kart h-100" data-pb="<?= e($pb) ?>"><div class="card-body">
+            <div class="d-flex justify-content-between align-items-center gap-2 mb-2">
+                <span class="rp-pb"><span class="rp-pb-sem"><?= e($pbSem[$pb] ?? $pb) ?></span><?= e($pbAd[$pb] ?? $pb) ?></span>
+                <span class="rp-note"><?= rg_sayi($o['tahmini']['n']) ?> iş</span>
+            </div>
+            <div class="rp-label">Net ciro</div>
+            <div class="rp-hero mb-3" data-k="net" data-t="<?= number_format($o['net']['t'], 2, '.', '') ?>"><?= e(rp_para($o['net']['t'], $pb)) ?></div>
+            <?php rg_seg([
+                ['ad' => 'Kendimiz yaptık', 'deger' => $yapB['t'], 'yazi' => rp_para($yapB['t'], $pb), 'renk' => 'mavi',
+                 'ipucu' => "Kendimiz yaptık\n" . rp_para($yapB['t'], $pb) . ' · ' . rg_sayi($yapB['n']) . ' iş'],
+                ['ad' => 'Pass', 'deger' => $o['pass']['t'], 'yazi' => rp_para($o['pass']['t'], $pb), 'renk' => 'turuncu',
+                 'ipucu' => "Pass (dışarıya verilenden kalan)\n" . rp_para($o['pass']['t'], $pb) . ' · ' . rg_sayi($o['pass']['n']) . ' iş'],
+            ], 'Net ciro'); ?>
+            <div class="rp-mini">
+                <div>Tahmini ciro<b data-k="tahmini"><?= e(rp_para($o['tahmini']['t'], $pb)) ?></b></div>
+                <div>Partner hakedişi<b data-k="hakedis"><?= e(rp_para($o['hakedis']['t'], $pb)) ?></b></div>
+                <div>Bekleyen<b data-k="bekleyen"><?= e(rp_para($bek['t'], $pb)) ?></b></div>
+            </div>
+        </div></div>
     </div>
+    <?php endforeach; ?>
 </div>
 
-<?php rp_pb_secici($pbler, $aktifPb, $pbSayi); ?>
-
-<?php foreach ($pbler as $pb):
-    $ay = $h['aylar'][$pb] ?? [];
-    krsort($ay);
-    $tp = $h['tipler'][$pb] ?? [];
-    $pt = $h['partner'][$pb] ?? [];
-    uasort($pt, function ($a, $b) { return $b['n'] - $a['n'] ?: ($b['hakedis'] <=> $a['hakedis']); });
-    $is = $h['isler'][$pb] ?? [];
-    $isimPb = ($pbSem[$pb] ?? '') . ' ' . $pb; ?>
-<div class="rp-pane" data-rp-pane="<?= e($pb) ?>" <?= $pb === $aktifPb ? '' : 'hidden' ?>>
-
-    <div class="row g-4 mb-4">
-        <!-- Aylık döküm -->
-        <div class="col-12 col-xxl-7">
-            <div class="card table-card h-100">
-                <div class="card-header bg-white py-3"><h6 class="mb-0 fw-bold"><i class="bi bi-calendar3 me-2"></i>Aylık döküm <span class="text-body-secondary fw-normal">· <?= e($isimPb) ?></span></h6></div>
-                <div class="card-body">
-                    <?php if (!$ay): ?>
-                    <div class="text-center text-body-secondary py-4">Bu para biriminde transfer yok.</div>
-                    <?php else: ?>
-                    <div class="table-responsive">
-                        <table class="table table-hover rp-table mb-0 rp-aylik mobil-kart" data-pb="<?= e($pb) ?>">
-                            <thead class="table-light">
-                                <tr>
-                                    <th>Ay</th>
-                                    <th class="text-end">İş</th>
-                                    <?php foreach ($alanlar as $ad): ?><th class="text-end"><?= e($ad) ?></th><?php endforeach; ?>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                <?php $tAy = rp_bos_alan();
-                                foreach ($ay as $ym => $a):
-                                    rp_alan_topla($tAy, $a); ?>
-                                <tr>
-                                    <td class="fw-semibold"><?= e(rp_ay_ad($ym)) ?></td>
-                                    <td class="text-end"><?= (int)$a['tahmini']['n'] ?></td>
-                                    <?php foreach ($alanlar as $alan => $ad): ?>
-                                    <td class="text-end <?= $alan === 'net' ? 'rp-col-gercek' : '' ?>"><?= rp_tutar($a[$alan], $pb) ?></td>
-                                    <?php endforeach; ?>
-                                </tr>
-                                <?php endforeach; ?>
-                            </tbody>
-                            <tfoot>
-                                <tr data-toplam-n="<?= (int)$tAy['tahmini']['n'] ?>"<?php foreach ($alanlar as $alan => $ad): ?> data-toplam-<?= $alan ?>="<?= number_format($tAy[$alan]['t'], 2, '.', '') ?>"<?php endforeach; ?>>
-                                    <td>TOPLAM</td>
-                                    <td class="text-end"><?= (int)$tAy['tahmini']['n'] ?></td>
-                                    <?php foreach ($alanlar as $alan => $ad): ?>
-                                    <td class="text-end <?= $alan === 'net' ? 'rp-col-gercek' : '' ?>"><?= rp_tutar($tAy[$alan], $pb) ?></td>
-                                    <?php endforeach; ?>
-                                </tr>
-                            </tfoot>
-                        </table>
-                    </div>
-                    <?php endif; ?>
-                </div>
-            </div>
-        </div>
-
-        <!-- Transfer türüne göre -->
-        <div class="col-12 col-xxl-5">
-            <div class="card table-card h-100">
-                <div class="card-header bg-white py-3"><h6 class="mb-0 fw-bold"><i class="bi bi-signpost-split me-2"></i>Transfer türüne göre <span class="text-body-secondary fw-normal">· <?= e($isimPb) ?></span></h6></div>
-                <div class="card-body">
-                    <?php if (!$tp): ?>
-                    <div class="text-center text-body-secondary py-4">Bu para biriminde transfer yok.</div>
-                    <?php else: ?>
-                    <div class="table-responsive">
-                        <table class="table table-hover rp-table mb-0 mobil-kart">
-                            <thead class="table-light">
-                                <tr>
-                                    <th>Tür</th>
-                                    <th class="text-end">İş</th>
-                                    <th class="text-end">Tahmini ciro</th>
-                                    <th class="text-end">Net ciro</th>
-                                    <th class="text-end">Pass</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                <?php $tTip = rp_bos_alan();
-                                foreach (['arrival', 'depar', 'ara'] as $tk):
-                                    if (!isset($tp[$tk])) continue;
-                                    $t = $tp[$tk];
-                                    rp_alan_topla($tTip, $t); ?>
-                                <tr>
-                                    <td class="fw-semibold"><?= e($tipAd[$tk]) ?></td>
-                                    <td class="text-end"><?= (int)$t['tahmini']['n'] ?></td>
-                                    <td class="text-end"><?= rp_tutar($t['tahmini'], $pb) ?></td>
-                                    <td class="text-end rp-col-gercek"><?= rp_tutar($t['net'], $pb) ?></td>
-                                    <td class="text-end"><?= rp_tutar($t['pass'], $pb) ?></td>
-                                </tr>
-                                <?php endforeach; ?>
-                            </tbody>
-                            <tfoot>
-                                <tr>
-                                    <td>TOPLAM</td>
-                                    <td class="text-end"><?= (int)$tTip['tahmini']['n'] ?></td>
-                                    <td class="text-end"><?= rp_tutar($tTip['tahmini'], $pb) ?></td>
-                                    <td class="text-end rp-col-gercek"><?= rp_tutar($tTip['net'], $pb) ?></td>
-                                    <td class="text-end"><?= rp_tutar($tTip['pass'], $pb) ?></td>
-                                </tr>
-                            </tfoot>
-                        </table>
-                    </div>
-                    <?php endif; ?>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <!-- Partnerlere göre -->
-    <div class="card table-card mb-4">
-        <div class="card-header bg-white py-3"><h6 class="mb-0 fw-bold"><i class="bi bi-people me-2"></i>Dışarıya verilen işler — partnerlere göre <span class="text-body-secondary fw-normal">· <?= e($isimPb) ?></span></h6></div>
-        <div class="card-body">
-            <?php if (!$pt): ?>
-            <div class="text-center text-body-secondary py-4">Bu para biriminde partner hakedişi ya da pass yok.</div>
-            <?php else:
-                $pTop = ['n' => 0, 'hakedis' => 0.0, 'pass' => 0.0, 'passN' => 0];
-                foreach ($pt as $p) foreach ($pTop as $kk => $_) $pTop[$kk] += $p[$kk]; ?>
-            <div class="table-responsive">
-                <table class="table table-hover rp-table rp-dt mb-0" data-pb="<?= e($pb) ?>">
-                    <thead class="table-light">
-                        <tr>
-                            <th>Partner</th>
-                            <th class="text-end">İş</th>
-                            <th class="text-end">Partner hakedişi</th>
-                            <th class="text-end">Pass</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <?php foreach ($pt as $pad => $p): ?>
-                        <tr>
-                            <td class="fw-semibold"><?= e($pad) ?></td>
-                            <td class="text-end"><?= (int)$p['n'] ?></td>
-                            <td class="text-end" data-order="<?= number_format($p['hakedis'], 2, '.', '') ?>"><?= $p['hakedis'] > 0 ? e(rp_para($p['hakedis'], $pb)) : '<span class="text-body-secondary">—</span>' ?></td>
-                            <td class="text-end fw-semibold" data-order="<?= number_format($p['pass'], 2, '.', '') ?>"><?= rp_tutar(['n' => $p['passN'], 't' => $p['pass']], $pb) ?></td>
-                        </tr>
-                        <?php endforeach; ?>
-                    </tbody>
-                    <tfoot>
-                        <tr data-partner-toplam-n="<?= (int)$pTop['n'] ?>" data-partner-toplam-hakedis="<?= number_format($pTop['hakedis'], 2, '.', '') ?>" data-partner-toplam-pass="<?= number_format($pTop['pass'], 2, '.', '') ?>">
-                            <td>TOPLAM (<?= count($pt) ?> partner)</td>
-                            <td class="text-end"><?= (int)$pTop['n'] ?></td>
-                            <td class="text-end"><?= e(rp_para($pTop['hakedis'], $pb)) ?></td>
-                            <td class="text-end"><?= rp_tutar(['n' => $pTop['passN'], 't' => $pTop['pass']], $pb) ?></td>
-                        </tr>
-                    </tfoot>
-                </table>
-            </div>
-            <div class="rp-note mt-2">Pass = iş bedeli − partner hakedişi. Hakediş başka para biriminde girildiyse iş bedeli güncel kurla o para birimine çevrilir; pass hakedişin para biriminde görünür.</div>
-            <?php endif; ?>
-        </div>
-    </div>
-
-    <!-- İşlem listesi -->
-    <div class="card table-card mb-4">
-        <div class="card-header bg-white py-3"><h6 class="mb-0 fw-bold"><i class="bi bi-list-check me-2"></i>İşlem listesi <span class="text-body-secondary fw-normal">· <?= e($isimPb) ?></span></h6></div>
-        <div class="card-body">
-            <?php if (!$is): ?>
-            <div class="text-center text-body-secondary py-4">Bu para biriminde transfer yok.</div>
-            <?php else:
-                $asilN = 0;
-                foreach ($is as $x) if (!$x['ek']) $asilN++; ?>
-            <table class="table table-hover rp-table rp-isler mb-0 w-100" data-pb="<?= e($pb) ?>">
-                <thead class="table-light">
-                    <tr>
-                        <th>Tarih</th>
-                        <th>Rez. No</th>
-                        <th>Tür</th>
-                        <th>Müşteri</th>
-                        <th>Güzergah</th>
-                        <th>Durum</th>
-                        <th class="text-end">İş bedeli</th>
-                        <th class="text-end">Partner hakedişi</th>
-                        <th class="text-end">Net ciroya giren</th>
-                        <th>Partner</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <?php foreach ($is as $x):
-                        // Bu dökümün (pb) toplamlarına giren kısımlar
-                        $bedelBu = $x['ek'] ? 0.0 : $x['bedel'];
-                        $hkBu = $x['hakedis'] && $x['hakedis'][0] === $pb ? $x['hakedis'][1] : 0.0;
-                        $netBu = $x['net'] && $x['net'][0] === $pb ? $x['net'][1] : 0.0; ?>
-                    <tr data-bedel="<?= number_format($bedelBu, 2, '.', '') ?>" data-hk="<?= number_format($hkBu, 2, '.', '') ?>" data-net="<?= number_format($netBu, 2, '.', '') ?>" data-ek="<?= $x['ek'] ? '1' : '0' ?>" data-k="<?= $x['k'] ?>" data-kad="<?= e($katAd[$x['k']]) ?>">
-                        <td data-order="<?= e((string)$x['tarih']) ?>"><?= $x['tarih'] ? e(date('d.m.Y', strtotime($x['tarih']))) : '—' ?></td>
-                        <td><?= e($x['no']) ?></td>
-                        <td><?= e($tipAd[$x['tip']]) ?></td>
-                        <td><?= e($x['musteri']) ?></td>
-                        <td><?= e($x['guzergah']) ?></td>
-                        <td><span class="badge bg-<?= $katRenk[$x['k']] ?>-subtle text-<?= $katRenk[$x['k']] ?>-emphasis"><?= e($katAd[$x['k']]) ?></span></td>
-                        <td class="text-end" data-order="<?= number_format($bedelBu, 2, '.', '') ?>">
-                            <?php if ($x['ek']): ?>
-                            <span class="text-body-secondary"><?= e(rp_para($x['bedel'], $x['pb'])) ?></span><span class="rp-n"><?= e($x['pb']) ?> dökümünde</span>
-                            <?php else: ?>
-                            <?= e(rp_para($x['bedel'], $pb)) ?>
-                            <?php endif; ?>
-                        </td>
-                        <td class="text-end" data-order="<?= number_format($hkBu, 2, '.', '') ?>">
-                            <?php if ($x['k'] !== 'disari'): ?>
-                            <?php elseif (!$x['hakedis']): ?>
-                            <span class="text-warning-emphasis" title="Verilen Tutar girilmemiş">girilmemiş</span>
-                            <?php else: ?>
-                            <?= e(rp_para($x['hakedis'][1], $x['hakedis'][0])) ?><?php if ($x['hakedis'][0] !== $pb): ?><span class="rp-n"><?= e($x['hakedis'][0]) ?> dökümünde</span><?php endif; ?>
-                            <?php endif; ?>
-                        </td>
-                        <td class="text-end fw-semibold" data-order="<?= number_format($netBu, 2, '.', '') ?>">
-                            <?php if ($x['k'] === 'bekleyen'): ?>
-                            <span class="text-body-secondary fw-normal">— bekliyor</span>
-                            <?php elseif ($x['kurYok']): ?>
-                            <span class="text-warning-emphasis fw-normal" title="Güncel kur alınamadı">kur yok</span>
-                            <?php elseif ($x['net'][0] !== $pb): ?>
-                            <span class="text-body-secondary fw-normal"><?= e(rp_para($x['net'][1], $x['net'][0])) ?></span><span class="rp-n"><?= e($x['net'][0]) ?> dökümünde</span>
-                            <?php else: ?>
-                            <span class="<?= $netBu <= -0.005 ? 'text-danger' : '' ?>"><?= e(rp_para($netBu, $pb)) ?></span>
-                            <?php if ($x['k'] === 'disari'): ?><span class="rp-n fw-normal">pass<?php if ($x['cevrim']): ?>: <?= e(rp_para($x['cevrim'][0], $x['cevrim'][1])) ?> = <?= e(rp_para($x['cevrim'][2], $x['cevrim'][3])) ?> − <?= e(rp_para($x['hk'], $x['hpb'])) ?><?php endif; ?></span><?php endif; ?>
-                            <?php endif; ?>
-                        </td>
-                        <td><?= e($x['partner']) ?></td>
-                    </tr>
-                    <?php endforeach; ?>
-                </tbody>
-                <tfoot>
-                    <tr>
-                        <td colspan="2" class="rp-f-n"><?= (int)$asilN ?> işlem</td>
-                        <td colspan="4" class="rp-f-kat"></td>
-                        <td class="text-end rp-f-bedel"></td>
-                        <td class="text-end rp-f-hk"></td>
-                        <td class="text-end rp-f-net"></td>
-                        <td></td>
-                    </tr>
-                </tfoot>
-            </table>
-            <div class="rp-note mt-2">
-                Alttaki toplamlar, listede aradığınız / süzdüğünüz işlemlere göre güncellenir (bu para biriminde):
-                iş bedeli toplamı = tahmini ciro, partner hakedişi toplamı = partner hakedişi, net toplamı = net ciro.
-                "Hakediş" satırları: işin bedeli başka para biriminde, hakedişi ve pass'ı bu para biriminde.
-            </div>
-            <?php endif; ?>
-        </div>
-    </div>
-</div>
-<?php endforeach; ?>
-<?php endif; ?>
-
-<!-- Kontrol edilmesi gerekenler -->
-<div class="card table-card mb-4">
-    <div class="card-header bg-white py-3"><h6 class="mb-0 fw-bold"><i class="bi bi-clipboard-check me-2"></i>Kontrol edilmesi gerekenler</h6></div>
-    <div class="card-body">
-        <?php
-        $kontroller = [
-            ['bi-currency-exchange', 'Tutarı 0 olan transfer', $h['fiyatsiz'], 'Ciroya 0 olarak girdi; rezervasyondan fiyatı girin.'],
-            ['bi-receipt', 'Dışarıya verilmiş, Verilen Tutar girilmemiş', $h['verilenEksik'], 'Hakediş düşülemedi, pass\'a işin bedelinin tamamı girdi; İş Durumu\'ndan Verilen Tutar\'ı girin.'],
-            ['bi-exclamation-triangle', 'Pass eksi çıkan iş', $h['passEksi'], 'Verilen Tutar iş bedelinden fazla; tutar ya da para birimi yanlış girilmiş olabilir.'],
-            ['bi-person-x', 'Dışarıya verilmiş, partner seçilmemiş', $h['partnerYok'], 'Partner dökümünde "(Partner girilmemiş)" olarak görünür.'],
-            ['bi-x-circle', 'İptal edilen (hesaba katılmadı)', $say['iptal'], 'Silinen rezervasyonlar zaten hariç.'],
-        ];
-        ?>
-        <div class="row g-3">
-            <?php foreach ($kontroller as $kt): ?>
-            <div class="col-12 col-md-6 col-xl">
-                <div class="d-flex justify-content-between align-items-start gap-2 h-100 p-3 rounded border" data-kontrol="<?= e($kt[1]) ?>">
-                    <div>
-                        <div class="fw-semibold"><i class="bi <?= e($kt[0]) ?> me-2 text-body-secondary"></i><?= e($kt[1]) ?></div>
-                        <div class="rp-note"><?= e($kt[3]) ?></div>
-                    </div>
-                    <span class="badge rounded-pill fs-6 <?= $kt[2] > 0 ? 'bg-warning text-dark' : 'bg-success' ?>"><?= (int)$kt[2] ?></span>
-                </div>
-            </div>
+<!-- Ayrıntılar: açılışta yüklenmez, seçilince gelir -->
+<div class="card rp-kart mb-4" id="rpAyrinti" data-qs="<?= e(rp_filtre_qs()) ?>" data-pb="<?= e($aktifPb) ?>"><div class="card-body">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <h6 class="mb-0 fw-bold"><i class="bi bi-list-ul me-2"></i>Ayrıntılar</h6>
+        <div class="nav nav-pills rp-pills rp-pills-kucuk rp-ayrinti-pb" role="tablist" aria-label="Para birimi" hidden>
+            <?php foreach ($pbler as $pb): ?>
+            <button type="button" class="nav-link <?= $pb === $aktifPb ? 'active' : '' ?>" data-rp-ayr-pb="<?= e($pb) ?>" role="tab" aria-selected="<?= $pb === $aktifPb ? 'true' : 'false' ?>">
+                <?= e(($pbSem[$pb] ?? '') . ' ' . $pb) ?> <small>· <?= rg_sayi($pbSayi[$pb] ?? 0) ?> iş</small>
+            </button>
             <?php endforeach; ?>
         </div>
-        <div class="rp-note mt-3">Gidiş-dönüş rezervasyon iki transfer olarak sayılır (her yön kendi tutarıyla).</div>
     </div>
+    <div class="rp-secenekler mt-3">
+        <?php foreach (['gidisat' => ['bi-graph-up', 'Gidişat grafiği'], 'aylik' => ['bi-calendar3', 'Aylık döküm'], 'tur' => ['bi-signpost-split', 'Transfer türü'],
+                        'partner' => ['bi-people', 'Partnerler'], 'liste' => ['bi-list-check', 'İşlem listesi']] as $bk => $b): ?>
+        <button type="button" class="btn btn-sm btn-outline-secondary" data-rp-bolum-ac="<?= e($bk) ?>" aria-pressed="false"><i class="bi <?= $b[0] ?> me-1"></i><?= e($b[1]) ?></button>
+        <?php endforeach; ?>
+    </div>
+    <div class="rp-ayrinti-icerik"></div>
+</div></div>
+<?php endif; ?>
+
+<!-- Kontrol edilmesi gerekenler: yalnız sorun olanlar -->
+<?php
+$sorunlu = [];
+foreach ($RP_KONTROL as $anahtar => $kt) {
+    if (($h[$anahtar] ?? 0) > 0) $sorunlu[] = [$kt[0], $kt[1], $h[$anahtar], $kt[2], $anahtar];
+}
+?>
+<div class="card table-card mb-4" id="rpKontrol">
+    <div class="card-header bg-white py-3 d-flex flex-wrap align-items-center gap-2">
+        <h6 class="mb-0 fw-bold"><i class="bi bi-clipboard-check me-2"></i>Kontrol edilmesi gerekenler</h6>
+        <?php if ($sorunlu): ?><span class="badge rounded-pill bg-warning text-dark"><?= count($sorunlu) ?></span>
+        <a class="btn btn-sm btn-outline-success ms-auto" href="?<?= e(rp_filtre_qs(['export' => 'kontrol'])) ?>"><i class="bi bi-file-earmark-spreadsheet me-1"></i>Listeyi Excel'e aktar</a><?php endif; ?>
+    </div>
+    <div class="card-body">
+        <?php if (!$sorunlu): ?>
+        <div class="text-success fw-semibold"><i class="bi bi-check-circle-fill me-2"></i>Kontrol edilecek bir şey yok.</div>
+        <?php else: ?>
+        <ul class="rp-kontrol list-unstyled mb-0">
+            <?php foreach ($sorunlu as $kt): ?>
+            <li data-kontrol="<?= e($kt[1]) ?>">
+                <span class="badge rounded-pill bg-warning text-dark"><?= (int)$kt[2] ?></span>
+                <div><span class="fw-semibold"><i class="bi <?= e($kt[0]) ?> me-1 text-body-secondary"></i><?= e($kt[1]) ?></span>
+                    <span class="rp-note d-block"><?= e($kt[3]) ?></span>
+                    <?php $kodlar = $h['kontrolNo'][$kt[4]] ?? []; if ($kodlar): ?>
+                    <span class="rp-note d-block mt-1"><?= e(implode(' · ', array_slice($kodlar, 0, 12))) ?><?= count($kodlar) > 12 ? ' +' . (count($kodlar) - 12) . ' daha' : '' ?></span>
+                    <?php endif; ?></div>
+            </li>
+            <?php endforeach; ?>
+        </ul>
+        <?php endif; ?>
+        <div class="rp-note mt-3">İptal edilen <?= (int)$say['iptal'] ?> iş hesaba katılmadı (silinen rezervasyonlar zaten hariç).</div>
+    </div>
+</div>
+
 </div>
 
 <?php

@@ -12,9 +12,11 @@
  *  - PARTNER HAKEDİŞİ = işi dışarıya verdiğimiz tutar (İş Durumu'ndaki "Verilen Tutar", outsource_price).
  *  - PASS = iş bedeli − partner hakedişi (bize kalan). Örnek: 40 € iş, dışarıya 30 € → hakediş 30 €, pass 10 €.
  *    Verilen Tutar girilmemişse düşülecek tutar yok (pass = iş bedeli) ve "Kontrol edilmesi gerekenler"de listelenir.
- *  - Hakediş farklı para biriminde girildiyse (ör. € iş, ₺ hakediş) iş bedeli GÜNCEL kurla hakediş para birimine
- *    çevrilir: 40 € × 55 = 2.200 ₺ − 1.500 ₺ = 700 ₺ → pass ve net ciro ₺'ye 700 ₺ eklenir.
- *    Kur: TCMB günlük kurları (döviz alış), rp_kurlar(). Kur alınamazsa o işlerin pass'ı hesaplanmaz, sayfada uyarı çıkar.
+ *  - Hakediş farklı para biriminde girildiyse (ör. € iş, ₺ hakediş; Sezer, 2026-12-14) pass İŞİN PARA BİRİMİNDE
+ *    hesaplanır ve o para biriminin net cirosuna eklenir: 40 € iş, partnere 1.500 ₺, o gün 1 € = 55 ₺ →
+ *    40 × 55 = 2.200 ₺ − 1.500 ₺ = 700 ₺ → 700 / 55 ≈ 12,73 € → pass 13 € (tam birime yuvarlanır), hakediş ≈ 27 €.
+ *    Kur: işin tarihindeki TCMB döviz alışı (rp_kur_is). Kur alınamazsa o işlerin pass'ı hesaplanmaz, sayfada uyarı çıkar.
+ *    Partnere ödenecek gerçek tutar (1.500 ₺) Partnerler listesinde, işlem listesinde ve Excel'de girildiği gibi görünür.
  *  - Para birimleri birbirine eklenmez (kur yalnız yukarıdaki pass hesabında kullanılır).
  *  - Tarih = transferin tarihi (Arrival/Depar: uçuş tarihi, Ara transfer: alış tarihi; boşsa kayıt tarihi).
  *  - Gidiş-dönüş rezervasyon 2 kayıttır (her yön kendi tutarıyla), rezervasyon ekranındaki gibi.
@@ -182,10 +184,52 @@ function rp_satirlar($db, $from, $to, $tur) {
         }
     }
 
+    rp_kendi_partner_uygula($db, $rows);
     usort($rows, function ($a, $b) {
         return strcmp((string)$a['tarih'], (string)$b['tarih']);
     });
     return $rows;
+}
+
+/*
+ * Kendi şoförümüz olan "partnerler" (Sezer, 2026-12-14): Yusuf Oğuz bizim şoförümüz; iş ona "dışarıya verildi" diye
+ * girilse de raporda KENDİMİZ YAPTIK sayılır: işin bedeli bir kez net ciroya girer (pass / hakediş yok). Şoför
+ * atanmamışsa Şoförler raporunda adı aynı olan şoförün işi olur (başka şoför atanmışsa o kalır; ciro iki kez sayılmaz).
+ * Rezervasyon kaydı değişmez; yalnız rapor böyle sayar. Yeni isim eklemek için listeye yazmak yeterli.
+ */
+$RP_KENDI_PARTNERLER = ['Yusuf Oğuz'];
+
+function rp_ad_normal($s) {
+    $s = trim((string)$s);
+    $s = function_exists('mb_strtolower') ? mb_strtolower($s, 'UTF-8') : strtolower($s);
+    return preg_replace('/\s+/u', ' ', $s);
+}
+function rp_kendi_partner_uygula($db, array &$rows) {
+    global $RP_KENDI_PARTNERLER;
+    $liste = array_map('rp_ad_normal', $RP_KENDI_PARTNERLER);
+    $soforAd = null; // normal ad => şoför (yalnız gerekirse bir kez okunur)
+    foreach ($rows as &$r) {
+        if ((int)$r['is_outsourced'] !== 1 || !in_array(rp_ad_normal($r['partner'] ?? ''), $liste, true)) continue;
+        $r['kendi_partner'] = trim((string)$r['partner']);
+        $r['is_outsourced'] = 0;
+        $r['is_completed'] = 1;
+        $r['outsource_price'] = null;
+        $r['outsource_currency'] = null;
+        $r['partner'] = null;
+        if ((int)($r['sofor_id'] ?? 0) === 0) {
+            if ($soforAd === null) {
+                $soforAd = [];
+                foreach (rp_soforler($db) as $s) $soforAd[rp_ad_normal($s['ad'])] = $s;
+            }
+            $s = $soforAd[rp_ad_normal($r['kendi_partner'])] ?? null;
+            if ($s) {
+                $r['sofor_id'] = (int)$s['id'];
+                $r['sofor'] = $s['ad'];
+                $r['plaka'] = $s['plate'];
+            }
+        }
+    }
+    unset($r);
 }
 
 function rp_soforler($db) {
@@ -307,13 +351,186 @@ function rp_kurlar() {
 }
 /** Kur gerekiyor mu: hakedişi işin para biriminden farklı girilmiş dışarı işi var mı */
 function rp_kur_gerekli($rows) {
+    return (bool)rp_kur_gecmis_tarihler($rows, true);
+}
+
+/* ------------------------------------------------------------------ */
+/*  İşin tarihindeki kur (Sezer, 2026-12-14): hakedişi başka para       */
+/*  biriminde girilen iş, transferin tarihindeki TCMB döviz alış kuruyla */
+/*  çevrilir. O gün kur yayınlanmadıysa (hafta sonu / tatil) önceki      */
+/*  yayın günü. Bugünkü ve ileri tarihli işlerde güncel kur (rp_kurlar). */
+/*  Geçmiş kurlar değişmez: rapor_tcmb_kur tablosunda saklanır. 2026     */
+/*  yılı hazır gelir (tcmb_kur_arsiv.json); yeni günler gerekince TCMB'den*/
+/*  çekilir (sayfa başına en fazla ~8 sn, aynı anda 8 istek).            */
+/* ------------------------------------------------------------------ */
+define('RP_KUR_ARSIV_URL', 'https://www.tcmb.gov.tr/kurlar/%s/%s.xml'); // YYYYMM, DDMMYYYY
+$rpKurGecmis = [];   // işin tarihi (Y-m-d) => kur (rp_kur_ayristir biçimi + 'yayin')
+
+/**
+ * Kurla çevrilecek işlerin tarihleri. $hepsi = true: bugün / ileri tarihliler dahil (yalnız "gerekli mi" sorusu için).
+ * Döner: tarih listesi (tekrarsız).
+ */
+function rp_kur_gecmis_tarihler($rows, $hepsi = false) {
+    $bugun = date('Y-m-d');
+    $t = [];
     foreach ($rows as $r) {
         $k = rp_kategori($r);
         if ($k !== 'disari') continue;
         $is = rp_is($r, $k);
-        if ($is['hk'] > 0 && $is['hpb'] !== $is['pb']) return true;
+        if ($is['hk'] <= 0 || $is['hpb'] === $is['pb']) continue;
+        $tarih = (string)($r['tarih'] ?? '');
+        if ($hepsi) return [$tarih !== '' ? $tarih : $bugun];
+        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $tarih) && $tarih < $bugun) $t[$tarih] = true;
     }
-    return false;
+    return array_keys($t);
+}
+
+function rp_kur_tablo($db) {
+    static $durum = null;
+    if ($durum !== null) return $durum;
+    try {
+        $db->exec("CREATE TABLE IF NOT EXISTS rapor_tcmb_kur (
+            yayin_tarihi DATE NOT NULL,
+            var_mi TINYINT(1) NOT NULL,
+            eur DECIMAL(14,6) NULL,
+            usd DECIMAL(14,6) NULL,
+            gbp DECIMAL(14,6) NULL,
+            created_at DATETIME NOT NULL,
+            PRIMARY KEY (yayin_tarihi)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+        // Hazır arşiv (2026): tabloda eksikse bir kez yüklenir. Biçim: {"2026-01-02":[EUR,USD,GBP], "2026-01-01":0 (yayın yok)}
+        $dosya = __DIR__ . '/tcmb_kur_arsiv.json';
+        $arsiv = is_file($dosya) ? json_decode((string)file_get_contents($dosya), true) : null;
+        if (is_array($arsiv) && $arsiv && (int)$db->query("SELECT COUNT(*) FROM rapor_tcmb_kur")->fetchColumn() < count($arsiv)) {
+            $st = $db->prepare("INSERT IGNORE INTO rapor_tcmb_kur (yayin_tarihi, var_mi, eur, usd, gbp, created_at) VALUES (?, ?, ?, ?, ?, ?)");
+            $simdi = date('Y-m-d H:i:s');
+            $db->beginTransaction();
+            foreach ($arsiv as $g => $v) {
+                if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)$g)) continue;
+                $var = is_array($v) && count($v) === 3;
+                $st->execute([$g, $var ? 1 : 0, $var ? $v[0] : null, $var ? $v[1] : null, $var ? $v[2] : null, $simdi]);
+            }
+            $db->commit();
+        }
+        return $durum = true;
+    } catch (Throwable $e) {
+        if ($db->inTransaction()) $db->rollBack();
+        error_log('[rapor kur] ' . $e->getMessage());
+        return $durum = false;
+    }
+}
+
+function rp_kur_satirdan($s) {
+    return ['kur' => ['TRY' => 1.0, 'EUR' => (float)$s['eur'], 'USD' => (float)$s['usd'], 'GBP' => (float)$s['gbp']],
+            'tarih' => date('d.m.Y', strtotime($s['yayin_tarihi'])), 'kaynak' => 'TCMB döviz alış', 'yayin' => $s['yayin_tarihi']];
+}
+
+/**
+ * TCMB arşivinden yayın günlerinin kurlarını aynı anda (en çok 8) çeker.
+ * Döner: [yayın günü => kur dizisi | false (o gün yayın yok, 404) | null (ulaşılamadı)]
+ */
+function rp_kur_arsiv_cek(array $gunler, $sonZaman) {
+    $sonuc = [];
+    if (!$gunler || !function_exists('curl_multi_init')) return $sonuc;
+    $mh = curl_multi_init();
+    $kuyruk = array_values($gunler);
+    $aktif = [];
+    $anahtar = function ($ch) { return is_resource($ch) ? (int)$ch : spl_object_id($ch); };
+    while (($kuyruk || $aktif) && microtime(true) < $sonZaman) {
+        while ($kuyruk && count($aktif) < 8) {
+            $g = array_shift($kuyruk);
+            $d = new DateTime($g);
+            $ch = curl_init(sprintf(RP_KUR_ARSIV_URL, $d->format('Ym'), $d->format('dmY')));
+            curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_CONNECTTIMEOUT => 5, CURLOPT_TIMEOUT => 10,
+                                    CURLOPT_FOLLOWLOCATION => false, CURLOPT_USERAGENT => 'Mozilla/5.0']);
+            curl_multi_add_handle($mh, $ch);
+            $aktif[$anahtar($ch)] = [$ch, $g];
+        }
+        do { $durum = curl_multi_exec($mh, $calisan); } while ($durum === CURLM_CALL_MULTI_PERFORM);
+        while ($bilgi = curl_multi_info_read($mh)) {
+            $ch = $bilgi['handle'];
+            $a = $anahtar($ch);
+            $g = $aktif[$a][1];
+            $kod = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+            if ($bilgi['result'] === CURLE_OK && $kod === 200) {
+                $sonuc[$g] = rp_kur_ayristir(curl_multi_getcontent($ch)) ?: null;
+            } elseif ($bilgi['result'] === CURLE_OK && $kod === 404) {
+                $sonuc[$g] = false;
+            } else {
+                $sonuc[$g] = null;
+            }
+            curl_multi_remove_handle($mh, $ch);
+            curl_close($ch);
+            unset($aktif[$a]);
+        }
+        if ($aktif && curl_multi_select($mh, 0.5) === -1) usleep(100000);
+    }
+    foreach ($aktif as $a) { curl_multi_remove_handle($mh, $a[0]); curl_close($a[0]); }
+    curl_multi_close($mh);
+    return $sonuc;
+}
+
+/** İşlerin tarihlerindeki kurları hazırlar ($rpKurGecmis). Alınamayan tarihlerde rp_kur_is() güncel kura düşer. */
+function rp_kur_gecmis_hazirla($db, array $tarihler) {
+    global $rpKurGecmis;
+    $rpKurGecmis = [];
+    if (!$tarihler || !rp_kur_tablo($db)) return;
+    sort($tarihler);
+    $onbellek = [];
+    $st = $db->prepare("SELECT yayin_tarihi, var_mi, eur, usd, gbp FROM rapor_tcmb_kur WHERE yayin_tarihi BETWEEN ? AND ?");
+    $st->execute([(new DateTime($tarihler[0]))->modify('-15 days')->format('Y-m-d'), end($tarihler)]);
+    foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $s) $onbellek[$s['yayin_tarihi']] = $s;
+
+    $sonZaman = microtime(true) + 8;
+    $ulasilamayan = [];
+    $kalan = $tarihler;
+    $ekle = $db->prepare("INSERT IGNORE INTO rapor_tcmb_kur (yayin_tarihi, var_mi, eur, usd, gbp, created_at) VALUES (?, ?, ?, ?, ?, ?)");
+    for ($tur = 0; $tur < 8 && $kalan; $tur++) {
+        $istek = [];
+        $sonraki = [];
+        foreach ($kalan as $t) {
+            $g = new DateTime($t);
+            $bulunan = null;
+            $eksik = null;
+            for ($i = 0; $i < 15; $i++, $g->modify('-1 day')) {
+                $gun = $g->format('Y-m-d');
+                if ((int)$g->format('N') >= 6) continue; // hafta sonu yayın yok
+                if (isset($onbellek[$gun])) {
+                    if ((int)$onbellek[$gun]['var_mi'] === 1) { $bulunan = $gun; break; }
+                    continue; // tatil: bir önceki gün
+                }
+                $eksik = $gun;
+                break;
+            }
+            if ($bulunan !== null) {
+                $rpKurGecmis[$t] = rp_kur_satirdan($onbellek[$bulunan]);
+            } elseif ($eksik !== null && !isset($ulasilamayan[$eksik])) {
+                $istek[$eksik] = true;
+                $sonraki[] = $t;
+            }
+        }
+        $kalan = $sonraki;
+        if (!$istek || microtime(true) >= $sonZaman) break;
+        $simdi = date('Y-m-d H:i:s');
+        foreach (rp_kur_arsiv_cek(array_keys($istek), $sonZaman) as $gun => $k) {
+            if ($k === null) { $ulasilamayan[$gun] = true; continue; }
+            $satir = ['yayin_tarihi' => $gun, 'var_mi' => $k ? 1 : 0,
+                      'eur' => $k ? $k['kur']['EUR'] : null, 'usd' => $k ? $k['kur']['USD'] : null, 'gbp' => $k ? $k['kur']['GBP'] : null];
+            try { $ekle->execute([$gun, $satir['var_mi'], $satir['eur'], $satir['usd'], $satir['gbp'], $simdi]); } catch (Throwable $e) {}
+            $onbellek[$gun] = $satir;
+        }
+        foreach ($istek as $gun => $_) {
+            if (!isset($onbellek[$gun])) $ulasilamayan[$gun] = true; // süre doldu ya da cevap yok
+        }
+    }
+}
+
+/** Bu iş için kullanılacak kur: işin tarihindeki (hazırlandıysa), yoksa güncel */
+function rp_kur_is($tarih, $kurBugun) {
+    global $rpKurGecmis;
+    $tarih = (string)$tarih;
+    if ($tarih !== '' && $tarih < date('Y-m-d') && isset($rpKurGecmis[$tarih])) return $rpKurGecmis[$tarih];
+    return $kurBugun;
 }
 /** Tutarı bir para biriminden diğerine çevirir (₺ üzerinden); kur yoksa null */
 function rp_cevir($tutar, $kaynak, $hedef, $kur) {
@@ -327,37 +544,66 @@ function rp_kur_yazi($kur, $pb) { // "1 € = 49,1234 ₺"
 }
 
 /**
- * Bir işin rapora girişi (Sezer, 2026-11-21):
+ * Bir işin rapora girişi (Sezer, 2026-11-21; başka para biriminde hakediş: 2026-12-14). Hepsi İŞİN para biriminde:
  *  tahmini = [pb, bedel] (iptal hariç hepsi)
  *  net     = [pb, tutar] | null  — kendimiz yaptık: bedel; dışarıya verildi: pass; bekleyen: null
- *  hakedis = [hpb, hk]   | null  — dışarıya verildi ve Verilen Tutar girilmişse
- *  pass    = [pb, tutar] | null  — dışarıya verildi: bedel − hakediş (hakediş para biriminde; gerekirse kurla)
- *  cevrim  = [bedel, pb, çevrilmiş bedel, hpb] | null — kurla çevrildiyse
+ *  hakedis = [pb, tutar] | null  — partnere giden, işin para biriminde (Verilen Tutar başka para birimindeyse kurla çevrilmiş)
+ *  pass    = [pb, tutar] | null  — dışarıya verildi: bedel − hakediş
+ *  verilen = [hpb, hk]   | null  — Verilen Tutar, girildiği para biriminde (partnere ödenecek gerçek tutar)
+ *  cevrim  = [hk, hpb, işin para birimindeki hakediş, pb] | null — kurla çevrildiyse
+ *  cevrimKur = kullanılan kur (işin tarihindeki ya da güncel) | null
+ *  kurBugunle = true → işin tarihi geçmişte ama o günün kuru alınamadı, güncel kur kullanıldı
  *  kurYok  = true → hakediş farklı para biriminde ama kur yok; pass hesaplanmadı
+ * Örnek: 40 € iş, partnere 1.500 ₺, 1 € = 55 ₺ → 40 − 1.500 / 55 = 12,73 → pass 13 €, hakediş 27 € (40 − 13).
  */
 function rp_is_hesap($r, $k, $kur) {
     $is = rp_is($r, $k);
     $o = ['k' => $k, 'bedel' => $is['bedel'], 'pb' => $is['pb'], 'hk' => $is['hk'], 'hpb' => $is['hpb'],
-          'tahmini' => [$is['pb'], $is['bedel']], 'net' => null, 'hakedis' => null, 'pass' => null, 'cevrim' => null, 'kurYok' => false];
+          'tahmini' => [$is['pb'], $is['bedel']], 'net' => null, 'hakedis' => null, 'pass' => null, 'verilen' => null,
+          'cevrim' => null, 'cevrimKur' => null, 'kurBugunle' => false, 'kurYok' => false];
+    if ($k === 'disari' && $is['hk'] > 0 && $is['hpb'] !== $is['pb']) {
+        $kurIs = rp_kur_is($r['tarih'] ?? '', $kur);
+        $o['kurBugunle'] = $kurIs === $kur && (string)($r['tarih'] ?? '') !== '' && (string)$r['tarih'] < date('Y-m-d');
+        $kur = $kurIs;
+    }
     if ($k === 'yapildi') {
         $o['net'] = [$is['pb'], $is['bedel']];
     } elseif ($k === 'disari') {
         if ($is['hk'] <= 0) {
             $o['pass'] = [$is['pb'], $is['bedel']]; // Verilen Tutar girilmemiş: düşülecek tutar yok
         } else {
-            $o['hakedis'] = [$is['hpb'], $is['hk']];
-            $bedelH = rp_cevir($is['bedel'], $is['pb'], $is['hpb'], $kur);
-            if ($bedelH !== null) $bedelH = round($bedelH, 2); // kuruşa yuvarla: özet, liste ve Excel toplamları birebir tutsun
-            if ($bedelH === null) {
-                $o['kurYok'] = true;
+            $o['verilen'] = [$is['hpb'], $is['hk']];
+            if ($is['hpb'] === $is['pb']) {
+                $o['hakedis'] = [$is['pb'], $is['hk']];
+                $o['pass'] = [$is['pb'], $is['bedel'] - $is['hk']];
             } else {
-                if ($is['hpb'] !== $is['pb']) $o['cevrim'] = [$is['bedel'], $is['pb'], $bedelH, $is['hpb']];
-                $o['pass'] = [$is['hpb'], $bedelH - $is['hk']];
+                $hkIs = rp_cevir($is['hk'], $is['hpb'], $is['pb'], $kur);
+                if ($hkIs === null) {
+                    $o['kurYok'] = true;
+                } else {
+                    // Pass tam birime yuvarlanır (Sezer, 2026-12-14: "küsuratlı görünmesin"); hakediş = bedel − pass,
+                    // böylece her işte bedel = hakediş + pass birebir tutar (özet, liste ve Excel toplamları aynı).
+                    $pass = round($is['bedel'] - $hkIs);
+                    $o['hakedis'] = [$is['pb'], $is['bedel'] - $pass];
+                    $o['pass'] = [$is['pb'], $pass];
+                    $o['cevrim'] = [$is['hk'], $is['hpb'], $is['bedel'] - $pass, $is['pb']];
+                    $o['cevrimKur'] = $kur;
+                }
             }
         }
         $o['net'] = $o['pass'];
     }
     return $o;
+}
+/** Kurla çevrilen işin kur yazısı: "1 € = 55,2974 ₺ (TCMB döviz alış 20.11.2026)" */
+function rp_cevrim_kur_yazi($x) {
+    global $pbSem;
+    if (!$x['cevrim'] || !$x['cevrimKur']) return '';
+    $ck = $x['cevrimKur'];
+    $pb = $x['cevrim'][3];
+    $hpb = $x['cevrim'][1];
+    return '1 ' . ($pbSem[$pb] ?? $pb) . ' = ' . number_format($ck['kur'][$pb] / $ck['kur'][$hpb], 4, ',', '.') . ' ' . ($pbSem[$hpb] ?? $hpb)
+         . ' (' . $ck['kaynak'] . ($ck['tarih'] !== '' ? ' ' . $ck['tarih'] : '') . ($x['kurBugunle'] ? '; işin günündeki kur henüz alınamadı' : '') . ')';
 }
 
 function rp_bos_alan() {
@@ -370,21 +616,96 @@ function rp_alan_ekle(&$set, $alan, $t) {
     $set[$alan]['t'] += $t;
 }
 
+/* ------------------------------------------------------------------ */
+/*  Kontrol edilmesi gerekenler: sayfadaki sayılar ve Excel listesi     */
+/*  aynı kuraldan (rp_kontrol_sorunlari).                              */
+/* ------------------------------------------------------------------ */
+$RP_KONTROL = [ // anahtar => [simge, başlık, ne yapılmalı]
+    'fiyatsiz'     => ['bi-currency-exchange', 'Tutarı 0 olan transfer', 'Ciroya 0 olarak girdi; rezervasyondan fiyatı girin.'],
+    'verilenEksik' => ['bi-receipt', 'Dışarıya verilmiş, Verilen Tutar girilmemiş', 'Hakediş düşülemedi, pass\'a işin bedelinin tamamı girdi; İş Durumu\'ndan Verilen Tutar\'ı girin.'],
+    'passEksi'     => ['bi-exclamation-triangle', 'Pass eksi çıkan iş (zarar)', 'Verilen Tutar iş bedelinden fazla. Gerçek zararsa sorun yok; değilse tutar ya da para birimi yanlış girilmiş olabilir (ör. ₺ yerine €).'],
+    'partnerYok'   => ['bi-person-x', 'Dışarıya verilmiş, partner seçilmemiş', 'Partnerler listesinde "(Partner girilmemiş)" olarak görünür.'],
+    'tarihSupheli' => ['bi-calendar-x', 'Tarihi şüpheli iş', 'Transfer tarihi bir yıldan daha ileride ya da çok eski; yazım hatası ya da deneme kaydı olabilir.'],
+];
+/** Transfer tarihi bir yıldan ileride ya da 2020'den eski mi (ör. 2323 yazılmış) */
+function rp_tarih_supheli($tarih) {
+    $tarih = (string)$tarih;
+    if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $tarih)) return false;
+    return $tarih > date('Y-m-d', strtotime('+1 year')) || $tarih < '2020-01-01';
+}
+/** Bir işin kontrol sorunları (RP_KONTROL anahtarları); $r = rp_satirlar satırı, $x = rp_is_hesap sonucu */
+function rp_kontrol_sorunlari($r, $k, $x) {
+    $s = [];
+    if ($x['bedel'] <= 0) $s[] = 'fiyatsiz';
+    if ($k === 'disari' && $x['hk'] <= 0) $s[] = 'verilenEksik';
+    if ($x['pass'] && $x['pass'][1] <= -0.005) $s[] = 'passEksi';
+    if ($k === 'disari' && trim((string)$r['partner']) === '') $s[] = 'partnerYok';
+    if (rp_tarih_supheli($r['tarih'] ?? '')) $s[] = 'tarihSupheli';
+    return $s;
+}
+/** Kontrol listesi Excel'i (CSV): sorunlu her iş bir satır, düzeltmek için gereken bilgilerle. header.php'den ÖNCE çağrılır. */
+function rp_kontrol_csv_gonder($rows, $kur) {
+    global $from, $to;
+    header('Content-Type: text/csv; charset=utf-8');
+    header('Content-Disposition: attachment; filename="kontrol_listesi_' . ($from ?? 'tumu') . '_' . ($to ?? 'tumu') . '.csv"');
+    header('Cache-Control: no-store');
+    $out = fopen('php://output', 'w');
+    rp_kontrol_csv_yaz($out, $rows, $kur);
+    fclose($out);
+    exit;
+}
+function rp_kontrol_csv_yaz($out, $rows, $kur) {
+    global $RP_KONTROL, $tipAd, $katAd;
+    $guvenli = function ($v) { $v = (string)$v; return preg_match('/^[=+\-@\t\r]/', $v) ? "'" . $v : $v; };
+    $sayi = function ($v) { return $v === null || $v === '' ? '' : number_format((float)$v, 2, ',', ''); };
+    fwrite($out, "\xEF\xBB\xBF");
+    fputcsv($out, ['Sorun', 'Ne yapılmalı', 'Tarih', 'Rezervasyon No', 'Tür', 'Durum', 'Müşteri', 'Güzergah', 'Şoför', 'İşin bedeli', 'Para Birimi', 'Partner', 'Verilen tutar', 'Verilen PB', 'Pass'], ';');
+    $satirlar = [];
+    foreach ($rows as $r) {
+        $k = rp_kategori($r);
+        if ($k === 'iptal') continue;
+        $x = rp_is_hesap($r, $k, $kur);
+        foreach (rp_kontrol_sorunlari($r, $k, $x) as $sorun) $satirlar[] = [$sorun, $r, $k, $x];
+    }
+    $sira = array_flip(array_keys($RP_KONTROL));
+    usort($satirlar, function ($a, $b) use ($sira) { return ($sira[$a[0]] <=> $sira[$b[0]]) ?: strcmp((string)$a[1]['tarih'], (string)$b[1]['tarih']); });
+    foreach ($satirlar as list($sorun, $r, $k, $x)) {
+        fputcsv($out, [
+            $RP_KONTROL[$sorun][1], $RP_KONTROL[$sorun][2],
+            $r['tarih'] ? date('d.m.Y', strtotime($r['tarih'])) : '',
+            $guvenli($r['booking_number']), $tipAd[$r['tip']], $katAd[$k], $guvenli($r['customer_name']), $guvenli($r['guzergah']),
+            $guvenli($r['sofor'] ?? ''), $sayi($r['total_price']), rp_pb($r['currency']),
+            $k === 'disari' ? $guvenli($r['partner']) : '',
+            $x['verilen'] ? $sayi($x['verilen'][1]) : '', $x['verilen'] ? $x['verilen'][0] : '',
+            $x['pass'] ? $sayi($x['pass'][1]) . ' ' . $x['pass'][0] : '',
+        ], ';');
+    }
+}
+
 /**
- * Genel rapor hesabı (yalnız okuma). Döner: say, ozet[pb], aylar[pb][ym], tipler[pb][tip], partner[pb][ad],
- * isler[pb][] (işlem listesi; ek = satır başka para biriminin dökümünden geliyor), kontrol sayıları.
+ * Genel rapor hesabı (yalnız okuma). Her iş kendi para biriminde sayılır (pass ve hakediş dahil).
+ * Döner: say, ozet[pb], kart[pb] (yapildi / bekleyen), aylar[pb][ym], tipler[pb][tip],
+ * partner[ad] (n, verilen[hpb] = girildiği para biriminde, pass[pb], passN), isler[pb][] (işlem listesi), kontrol sayıları.
  */
 function rp_genel_hesapla($rows, $kur) {
     $h = ['say' => ['yapildi' => 0, 'disari' => 0, 'bekleyen' => 0, 'iptal' => 0],
           'ozet' => [], 'aylar' => [], 'tipler' => [], 'partner' => [], 'isler' => [],
-          'fiyatsiz' => 0, 'verilenEksik' => 0, 'passEksi' => 0, 'partnerYok' => 0, 'cevrilen' => 0, 'kurYok' => 0];
+          'fiyatsiz' => 0, 'verilenEksik' => 0, 'passEksi' => 0, 'partnerYok' => 0, 'tarihSupheli' => 0, 'cevrilen' => 0, 'kurYok' => 0,
+          'kurBugunle' => 0, 'kurTarihli' => 0, 'kart' => [],
+          'kontrolNo' => ['fiyatsiz' => [], 'verilenEksik' => [], 'passEksi' => [], 'partnerYok' => [], 'tarihSupheli' => []]]; // düzeltilecek işlerin rezervasyon kodları
+    $kartBos = ['yapildi' => ['n' => 0, 't' => 0.0], 'bekleyen' => ['n' => 0, 't' => 0.0]];
     foreach ($rows as $r) {
         $k = rp_kategori($r);
         $h['say'][$k]++;
         if ($k === 'iptal') continue;
 
         $x = rp_is_hesap($r, $k, $kur);
-        if ($x['bedel'] <= 0) $h['fiyatsiz']++;
+        foreach (rp_kontrol_sorunlari($r, $k, $x) as $sorun) { $h[$sorun]++; $h['kontrolNo'][$sorun][] = (string)$r['booking_number']; }
+        if (!isset($h['kart'][$x['pb']])) $h['kart'][$x['pb']] = $kartBos;
+        if ($k === 'yapildi' || $k === 'bekleyen') {
+            $h['kart'][$x['pb']][$k]['n']++;
+            $h['kart'][$x['pb']][$k]['t'] += $x['bedel'];
+        }
         $ym = $r['tarih'] ? substr($r['tarih'], 0, 7) : '0000-00';
         $tip = $r['tip'];
 
@@ -398,31 +719,27 @@ function rp_genel_hesapla($rows, $kur) {
 
         $pad = '';
         if ($k === 'disari') {
-            if ($x['hk'] <= 0) $h['verilenEksik']++;
             if ($x['kurYok']) $h['kurYok']++;
-            if ($x['cevrim']) $h['cevrilen']++;
-            if ($x['pass'] && $x['pass'][1] <= -0.005) $h['passEksi']++;
+            if ($x['cevrim']) {
+                $h['cevrilen']++;
+                if ($x['kurBugunle']) $h['kurBugunle']++;
+                elseif (!empty($x['cevrimKur']['yayin'])) $h['kurTarihli']++;
+            }
             $pad = trim((string)$r['partner']);
-            if ($pad === '') { $h['partnerYok']++; $pad = '(Partner girilmemiş)'; }
-            $dokundu = [];
-            foreach (['hakedis', 'pass'] as $alan) {
-                if (!$x[$alan]) continue;
-                $ppb = $x[$alan][0];
-                if (!isset($h['partner'][$ppb][$pad])) $h['partner'][$ppb][$pad] = ['n' => 0, 'hakedis' => 0.0, 'pass' => 0.0, 'passN' => 0];
-                $h['partner'][$ppb][$pad][$alan] += $x[$alan][1];
-                if ($alan === 'pass') $h['partner'][$ppb][$pad]['passN']++;
-                if (!isset($dokundu[$ppb])) { $dokundu[$ppb] = 1; $h['partner'][$ppb][$pad]['n']++; }
+            if ($pad === '') $pad = '(Partner girilmemiş)';
+            // Partnerler: kime kaç iş verildi; verilen tutar girildiği para biriminde, pass işin para biriminde
+            if (!isset($h['partner'][$pad])) $h['partner'][$pad] = ['n' => 0, 'verilen' => [], 'pass' => [], 'passN' => 0];
+            $h['partner'][$pad]['n']++;
+            if ($x['verilen']) $h['partner'][$pad]['verilen'][$x['verilen'][0]] = ($h['partner'][$pad]['verilen'][$x['verilen'][0]] ?? 0.0) + $x['verilen'][1];
+            if ($x['pass']) {
+                $h['partner'][$pad]['pass'][$x['pass'][0]] = ($h['partner'][$pad]['pass'][$x['pass'][0]] ?? 0.0) + $x['pass'][1];
+                $h['partner'][$pad]['passN']++;
             }
         }
 
-        $satir = $x + ['tarih' => $r['tarih'], 'no' => $r['booking_number'], 'tip' => $tip,
-                       'musteri' => $r['customer_name'], 'guzergah' => $r['guzergah'], 'partner' => $pad];
-        // İşlem listesi: işin kendi para biriminde; hakediş / pass başka para birimindeyse o dökümde de (ek satır)
-        $dokum = [$x['pb'] => false];
-        foreach (['hakedis', 'net'] as $alan) {
-            if ($x[$alan] && !isset($dokum[$x[$alan][0]])) $dokum[$x[$alan][0]] = true;
-        }
-        foreach ($dokum as $dpb => $ek) $h['isler'][$dpb][] = ['ek' => $ek] + $satir;
+        // İşlem listesi: her iş bir kez, kendi para biriminin dökümünde
+        $h['isler'][$x['pb']][] = $x + ['ek' => false, 'tarih' => $r['tarih'], 'no' => $r['booking_number'], 'tip' => $tip,
+                                        'musteri' => $r['customer_name'], 'guzergah' => $r['guzergah'], 'partner' => $pad];
     }
     return $h;
 }
@@ -494,14 +811,18 @@ function rp_csv_gonder($rows, $dosyaOnEk) {
     header('Cache-Control: no-store');
     $out = fopen('php://output', 'w');
     fwrite($out, "\xEF\xBB\xBF"); // Excel UTF-8 tanısın
-    $kur = rp_kur_gerekli($rows) ? rp_kurlar() : null;
-    fputcsv($out, ['Tarih', 'Rezervasyon No', 'Tür', 'Durum', 'Müşteri', 'Güzergah', 'Araç', 'Şoför', 'İşin bedeli (tahmini ciro)', 'Para Birimi', 'Partner', 'Partner hakedişi', 'Hakediş PB', 'Pass', 'Pass PB', 'Net ciro', 'Net PB', 'Not'], ';');
+    $kurGerekli = rp_kur_gerekli($rows);
+    $kur = $kurGerekli ? rp_kurlar() : null;
+    if ($kurGerekli) rp_kur_gecmis_hazirla(getDB(), rp_kur_gecmis_tarihler($rows)); // işin tarihindeki kur
+    fputcsv($out, ['Tarih', 'Rezervasyon No', 'Tür', 'Durum', 'Müşteri', 'Güzergah', 'Araç', 'Şoför', 'İşin bedeli (tahmini ciro)', 'Para Birimi', 'Partner', 'Verilen tutar (partnere)', 'Verilen PB', 'Partner hakedişi (işin para biriminde)', 'Pass', 'Pass PB', 'Net ciro', 'Net PB', 'Not'], ';');
     foreach ($rows as $r) {
         $k = rp_kategori($r);
         $x = rp_is_hesap($r, $k, $kur);
         $not = '';
         if ($k === 'iptal') {
             $not = 'İptal — hesaba katılmadı';
+        } elseif (!empty($r['kendi_partner'])) {
+            $not = 'Dışarıya verildi girilmiş, partner: ' . $r['kendi_partner'] . ' (kendi şoförümüz) → kendimiz yaptık';
         } elseif ($k === 'bekleyen') {
             $not = 'Bekliyor — net ciroya girmedi';
         } elseif ($k === 'disari' && $x['hk'] <= 0) {
@@ -509,9 +830,12 @@ function rp_csv_gonder($rows, $dosyaOnEk) {
         } elseif ($x['kurYok']) {
             $not = 'Kur alınamadı — pass hesaplanmadı';
         } elseif ($x['cevrim']) {
-            $not = 'Pass = ' . $sayi($x['cevrim'][0]) . ' ' . $x['cevrim'][1] . ' × ' . number_format($kur['kur'][$x['cevrim'][1]] / $kur['kur'][$x['cevrim'][3]], 4, ',', '')
-                 . ' = ' . $sayi($x['cevrim'][2]) . ' ' . $x['cevrim'][3] . ' − ' . $sayi($x['hk']) . ' ' . $x['hpb']
-                 . ' (' . $kur['kaynak'] . ($kur['tarih'] !== '' ? ' ' . $kur['tarih'] : '') . ')';
+            // Pass = 40 EUR − 1500 TRY ÷ 55,2974 = 12,87 → 13 EUR (işin para biriminde, tam birime yuvarlanır)
+            $ck = $x['cevrimKur'];
+            $kurD = $ck['kur'][$x['pb']] / $ck['kur'][$x['hpb']];
+            $not = 'Pass = ' . $sayi($x['bedel']) . ' ' . $x['pb'] . ' − ' . $sayi($x['hk']) . ' ' . $x['hpb'] . ' ÷ ' . number_format($kurD, 4, ',', '')
+                 . ' = ' . $sayi($x['bedel'] - $x['hk'] / $kurD) . ' → ' . $sayi($x['pass'][1]) . ' ' . $x['pb']
+                 . ' (' . $ck['kaynak'] . ($ck['tarih'] !== '' ? ' ' . $ck['tarih'] : '') . ($x['kurBugunle'] ? ', işin günündeki kur alınamadı' : '') . ')';
         }
         fputcsv($out, [
             $r['tarih'] ? date('d.m.Y', strtotime($r['tarih'])) : '',
@@ -525,8 +849,9 @@ function rp_csv_gonder($rows, $dosyaOnEk) {
             $sayi($r['total_price']),
             rp_pb($r['currency']),
             $k === 'disari' ? $guvenli($r['partner']) : '',
+            $x['verilen'] ? $sayi($x['verilen'][1]) : '',
+            $x['verilen'] ? $x['verilen'][0] : '',
             $x['hakedis'] ? $sayi($x['hakedis'][1]) : '',
-            $x['hakedis'] ? $x['hakedis'][0] : '',
             $x['pass'] ? $sayi($x['pass'][1]) : '',
             $x['pass'] ? $x['pass'][0] : '',
             $x['net'] ? $sayi($x['net'][1]) : '',
@@ -647,7 +972,8 @@ function rp_stil() {
     .rp-table tfoot td, .rp-table tfoot th { font-weight: 700; border-top: 2px solid var(--bs-border-color); background: var(--hover-bg); }
     .rp-table .rp-col-gercek { font-weight: 700; color: var(--bs-success-text-emphasis); }
     .rp-ozet td { font-size: 1.05rem; padding-top: .8rem; padding-bottom: .8rem; }
-    .rp-ozet .rp-n { display: block; font-size: .75rem; font-weight: 500; color: var(--text-muted); }    .rp-pb { display: inline-flex; align-items: center; gap: .5rem; font-weight: 700; }
+    .rp-ozet .rp-n, .rp-isler .rp-n { display: block; font-size: .72rem; font-weight: 500; color: var(--text-muted); }
+    .rp-pb { display: inline-flex; align-items: center; gap: .5rem; font-weight: 700; }
     .rp-pb-sem { width: 2rem; height: 2rem; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
                  background: var(--primary-light); color: var(--primary); font-size: 1rem; }
     .rp-pills .nav-link { border: 1px solid var(--bs-border-color); margin: 0 .5rem .5rem 0; font-weight: 600; color: var(--text-base); }
@@ -658,6 +984,74 @@ function rp_stil() {
     .rp-progress { height: .5rem; border-radius: 999px; }
     .dataTables_wrapper .dataTables_paginate .pagination { flex-wrap: wrap; justify-content: flex-end; } /* telefonda sayfa düğmeleri taşmasın */
     .stat-card .stat-icon { flex-shrink: 0; }
+    /* Genel rapor (Sezer, 2026-12-14: kartlar + grafik; ayrıntılar istenince yüklenir).
+       Renkler her yerde aynı: mavi = kendimiz yaptık, turuncu = pass / dışarıya verildi, gri = bekleyen / hakediş.
+       Renk körlüğü testi (dataviz doğrulayıcı) açık ve koyu temada geçti. */
+    .rp-sayfa { --rp-mavi: #257de0; --rp-turuncu: #f47230; --rp-gri: #9ca3af; --rp-gri-yazi: #111827; --rp-net: #374151;
+                --rp-izgara: #eceef1; --rp-eksen: #c2c7cf; --rp-yuzey: #ffffff; }
+    [data-bs-theme="dark"] .rp-sayfa { --rp-mavi: #338ced; --rp-turuncu: #e76624; --rp-gri: #4b5563; --rp-gri-yazi: #ffffff; --rp-net: #e5e7eb;
+                --rp-izgara: #1f2937; --rp-eksen: #374151; --rp-yuzey: #111827; }
+    .rp-r-mavi { background: var(--rp-mavi); }
+    .rp-r-turuncu { background: var(--rp-turuncu); }
+    .rp-r-gri { background: var(--rp-gri); }
+    .rp-r-net { background: var(--rp-net); }
+    .rp-kart { border-radius: 14px; }
+    .rp-hero { font-size: 2.4rem; font-weight: 700; line-height: 1.1; letter-spacing: -.01em; }
+    .rp-orta { font-size: 1.6rem; font-weight: 700; line-height: 1.15; }
+    /* Bölümlü çubuk (bir bütünün parçaları); tutar sığmazsa göstergede yazılır */
+    .rp-seg { display: flex; gap: 2px; height: 28px; }
+    .rp-seg-bos { flex: 1; border-radius: 4px; background: var(--hover-bg); }
+    .rp-seg-blok { min-width: 3px; border-radius: 4px; display: flex; align-items: center; padding: 0 8px; color: #fff; font-size: .78rem;
+                   font-weight: 600; white-space: nowrap; cursor: default; font-variant-numeric: tabular-nums; }
+    .rp-seg-blok.rp-r-gri { color: var(--rp-gri-yazi); }
+    .rp-seg-blok.rp-dar span { visibility: hidden; }
+    .rp-seg-blok:focus-visible { outline: 2px solid var(--text-base); outline-offset: 2px; }
+    .rp-lejant { display: flex; flex-wrap: wrap; gap: .2rem 1rem; font-size: .8rem; color: var(--text-muted); margin-top: .45rem; }
+    .rp-lejant i, .rp-ipucu i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: .4rem; vertical-align: -1px; }
+    .rp-lejant b { color: var(--text-base); font-weight: 600; margin-left: .3rem; }
+    .rp-mini { display: grid; grid-template-columns: repeat(3, 1fr); gap: .5rem; border-top: 1px solid var(--bs-border-color); padding-top: .7rem; margin-top: .9rem; }
+    .rp-mini div { font-size: .72rem; color: var(--text-muted); }
+    .rp-mini b { display: block; font-size: .92rem; color: var(--text-base); font-weight: 600; white-space: nowrap; }
+    /* Ayrıntılar: seçenek düğmeleri, istenince yüklenen içerik */
+    .rp-secenekler { display: flex; flex-wrap: wrap; gap: .5rem; }
+    .rp-secenekler .btn { font-weight: 600; border-radius: 999px; }
+    .rp-pills-kucuk .nav-link { margin: 0 0 0 .4rem; padding: .3rem .7rem; font-size: .85rem; }
+    .rp-ayrinti-icerik:not(:empty) { margin-top: 1rem; }
+    .rp-yukleniyor { padding: 2rem 0; text-align: center; color: var(--text-muted); }
+    /* Çizgi grafiği (gidişat): her ölçü kendi küçük grafiğinde */
+    .rp-cizgi { --rp-cizgi-renk: var(--rp-net); }
+    .rp-cizgi.rp-c-mavi { --rp-cizgi-renk: var(--rp-mavi); }
+    .rp-cizgi.rp-c-turuncu { --rp-cizgi-renk: var(--rp-turuncu); }
+    .rp-cizgi.rp-c-gri { --rp-cizgi-renk: var(--rp-gri); }
+    .rp-cizgi-ust { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; margin-bottom: .4rem; }
+    .rp-cizgi-ust b { font-size: 1.15rem; font-weight: 700; white-space: nowrap; }
+    .rp-cizgi-alan { position: relative; height: 130px; margin-top: 1rem; }
+    .rp-cizgi-alan svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+    .rp-cizgi-alan polyline { fill: none; stroke: var(--rp-cizgi-renk); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+    .rp-cizgi-alan path { fill: var(--rp-cizgi-renk); opacity: .1; stroke: none; }
+    .rp-cizgi-izgara { position: absolute; left: 0; right: 0; height: 1px; background: var(--rp-izgara); }
+    .rp-cizgi-izgara.rp-taban { background: var(--rp-eksen); }
+    .rp-cizgi-izgara span { position: absolute; right: 0; bottom: 3px; font-size: .68rem; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+    .rp-cizgi-bantlar { position: absolute; inset: 0; display: flex; }
+    .rp-cizgi-bant { position: relative; flex: 1 1 0; cursor: default; outline: none; }
+    .rp-cizgi-bant::before { content: ""; position: absolute; top: 0; bottom: 0; left: 50%; width: 1px; background: var(--rp-eksen); opacity: 0; }
+    .rp-cizgi-nokta { position: absolute; left: 50%; width: 9px; height: 9px; border-radius: 50%; background: var(--rp-cizgi-renk);
+                      transform: translate(-50%, 50%); box-shadow: 0 0 0 2px var(--rp-yuzey); opacity: 0; }
+    .rp-cizgi-bant:hover::before, .rp-cizgi-bant:focus-visible::before, .rp-cizgi-bant:hover .rp-cizgi-nokta, .rp-cizgi-bant:focus-visible .rp-cizgi-nokta { opacity: 1; }
+    .rp-cizgi-bant.rp-son .rp-cizgi-nokta { opacity: 1; }
+    .rp-cizgi-x { display: flex; justify-content: space-between; font-size: .7rem; color: var(--text-muted); margin-top: .3rem; }
+    /* İpucu (grafiklerin üstüne gelince / dokununca) */
+    .rp-ipucu { position: fixed; z-index: 1080; pointer-events: none; background: var(--sidebar-bg); color: var(--text-base); border: 1px solid var(--sidebar-border);
+                box-shadow: 0 8px 24px rgba(0,0,0,.14); border-radius: 8px; padding: .5rem .65rem; font-size: .78rem; line-height: 1.45; max-width: 280px; font-variant-numeric: tabular-nums; }
+    .rp-ipucu .bas { font-weight: 700; }
+    .rp-kontrol li { display: flex; gap: .75rem; align-items: flex-start; padding: .55rem 0; border-bottom: 1px solid var(--bs-border-color); }
+    .rp-kontrol li:last-child { border-bottom: 0; }
+    @media (max-width: 575.98px) {
+        .rp-hero { font-size: 2rem; }
+        .rp-mini b { font-size: .85rem; }
+        .rp-pills-kucuk { width: 100%; }
+        .rp-pills-kucuk .nav-link { margin: 0 .4rem .4rem 0; }
+    }
 </style>
     <?php
 }
@@ -718,12 +1112,22 @@ function rp_js() {
         return v.toLocaleString('tr-TR', { minimumFractionDigits: d, maximumFractionDigits: d }) + ' ' + (SEM[pb] || pb);
     }
 
-    $(function () {
-        if (!$.fn.DataTable) return;
-        $('table.rp-dt').each(function () {
+    function tablolarHizala() {
+        if (!window.jQuery || !$.fn.dataTable) return;
+        var t = $.fn.dataTable.tables({ visible: true, api: true });
+        t.columns.adjust();
+        if (t.responsive) t.responsive.recalc();
+    }
+
+    // DataTables: verilen kapsamdaki rapor tabloları (sayfa açılışında ve sonradan yüklenen ayrıntılarda)
+    function tabloKur(kapsam) {
+        if (!window.jQuery || !$.fn.DataTable) return;
+        $(kapsam).find('table.rp-dt').each(function () {
+            if ($.fn.DataTable.isDataTable(this)) return;
             $(this).DataTable({ order: [[1, 'desc']], pageLength: 25 });
         });
-        $('table.rp-isler').each(function () {
+        $(kapsam).find('table.rp-isler').each(function () {
+            if ($.fn.DataTable.isDataTable(this)) return;
             var pb = $(this).data('pb');
             $(this).DataTable({
                 order: [[0, 'asc']],
@@ -754,7 +1158,74 @@ function rp_js() {
                 }
             });
         });
+    }
 
+    // Grafik ipucu: üstüne gelince / dokununca / klavyeyle odaklanınca. Satır başı [m]/[t]/[g]/[n] = renk kutusu.
+    var kok = document.querySelector('.rp-sayfa');
+    var ip = null;
+    var RENK = { m: 'mavi', t: 'turuncu', g: 'gri', n: 'net' };
+    function ipucuGoster(el) {
+        if (!ip) {
+            ip = document.createElement('div');
+            ip.className = 'rp-ipucu';
+            ip.setAttribute('role', 'tooltip');
+            kok.appendChild(ip);
+        }
+        ip.textContent = '';
+        el.getAttribute('data-ipucu').split('\n').forEach(function (s, i) {
+            var d = document.createElement('div');
+            var m = /^\[(m|t|g|n)\]/.exec(s);
+            if (m) {
+                var sw = document.createElement('i');
+                sw.className = 'rp-r-' + RENK[m[1]];
+                d.appendChild(sw);
+                s = s.slice(m[0].length);
+            }
+            if (i === 0) d.className = 'bas';
+            d.appendChild(document.createTextNode(s));
+            ip.appendChild(d);
+        });
+        ip.hidden = false;
+        var cipa = el.querySelector('.rp-cizgi-nokta') || el;
+        var r = cipa.getBoundingClientRect(), w = ip.offsetWidth, hh = ip.offsetHeight;
+        var x = Math.max(8, Math.min(r.left + r.width / 2 - w / 2, window.innerWidth - w - 8));
+        var y = r.top - hh - 10;
+        if (y < 8) y = r.bottom + 10;
+        ip.style.left = x + 'px';
+        ip.style.top = y + 'px';
+    }
+    function ipucuGizle() { if (ip) ip.hidden = true; }
+    if (kok) {
+        kok.addEventListener('mouseover', function (e) { var el = e.target.closest('[data-ipucu]'); if (el) ipucuGoster(el); });
+        kok.addEventListener('mouseout', function (e) {
+            var el = e.target.closest('[data-ipucu]');
+            if (el && !el.contains(e.relatedTarget)) ipucuGizle();
+        });
+        kok.addEventListener('focusin', function (e) { var el = e.target.closest('[data-ipucu]'); if (el) ipucuGoster(el); });
+        kok.addEventListener('focusout', ipucuGizle);
+        window.addEventListener('scroll', ipucuGizle, true);
+    }
+
+    // Bölümlü çubuk: tutar bloğa sığmıyorsa bloktan kaldır, göstergede (renk kutusunun yanında) yaz
+    function sigdir() {
+        document.querySelectorAll('.rp-seg-blok').forEach(function (b) {
+            if (!b.offsetParent) return;
+            var s = b.querySelector('span');
+            var dar = s.getBoundingClientRect().width + 16 > b.clientWidth;
+            b.classList.toggle('rp-dar', dar);
+            var lej = document.querySelector('[data-seg-deger="' + b.getAttribute('data-seg') + '"]');
+            if (lej) lej.hidden = !dar;
+        });
+    }
+    sigdir();
+    var sigdirZaman;
+    window.addEventListener('resize', function () { clearTimeout(sigdirZaman); sigdirZaman = setTimeout(sigdir, 120); });
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(sigdir);
+
+    $(function () {
+        tabloKur(document);
+
+        // Şoförler sayfası: para birimi dökümleri
         document.querySelectorAll('[data-rp-pb]').forEach(function (btn) {
             btn.addEventListener('click', function () {
                 var pb = btn.getAttribute('data-rp-pb');
@@ -766,10 +1237,64 @@ function rp_js() {
                 document.querySelectorAll('[data-rp-pane]').forEach(function (p) {
                     p.hidden = p.getAttribute('data-rp-pane') !== pb;
                 });
-                var tablolar = $.fn.dataTable.tables({ visible: true, api: true });
-                tablolar.columns.adjust();
-                if (tablolar.responsive) tablolar.responsive.recalc();
+                tablolarHizala();
             });
+        });
+
+        // Genel rapor › Ayrıntılar: sayfa açılışında yüklenmez (hızlı açılsın); seçilince sunucudan gelir, sonra hatırlanır
+        var ayr = document.getElementById('rpAyrinti');
+        if (!ayr) return;
+        var icerik = ayr.querySelector('.rp-ayrinti-icerik');
+        var pbKutu = ayr.querySelector('.rp-ayrinti-pb');
+        var durum = { bolum: '', pb: ayr.getAttribute('data-pb') };
+        var parcalar = {};
+        function anahtar() { return durum.bolum === 'partner' ? 'partner' : durum.bolum + '|' + durum.pb; }
+        function goster() {
+            ayr.querySelectorAll('[data-rp-bolum-ac]').forEach(function (b) {
+                var on = b.getAttribute('data-rp-bolum-ac') === durum.bolum;
+                b.classList.toggle('btn-primary', on);
+                b.classList.toggle('btn-outline-secondary', !on);
+                b.setAttribute('aria-pressed', on ? 'true' : 'false');
+            });
+            ayr.querySelectorAll('[data-rp-ayr-pb]').forEach(function (b) {
+                var on = b.getAttribute('data-rp-ayr-pb') === durum.pb;
+                b.classList.toggle('active', on);
+                b.setAttribute('aria-selected', on ? 'true' : 'false');
+            });
+            if (pbKutu) pbKutu.hidden = !durum.bolum || durum.bolum === 'partner';
+            var a = anahtar();
+            if (parcalar[a] && parcalar[a].getAttribute('data-hata')) { parcalar[a].remove(); delete parcalar[a]; }
+            Object.keys(parcalar).forEach(function (k) { parcalar[k].hidden = !durum.bolum || k !== a; });
+            if (!durum.bolum) return;
+            if (parcalar[a]) { tablolarHizala(); sigdir(); return; }
+            var d = document.createElement('div');
+            d.innerHTML = '<div class="rp-yukleniyor"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Yükleniyor…</div>';
+            parcalar[a] = d;
+            icerik.appendChild(d);
+            var qs = ayr.getAttribute('data-qs');
+            var adres = 'reports.php?' + (qs ? qs + '&' : '') + 'parca=' + encodeURIComponent(durum.bolum) + '&pb=' + encodeURIComponent(durum.pb);
+            fetch(adres, { credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+                .then(function (r) { if (!r.ok || r.redirected) throw new Error(r.status); return r.text(); }) // yönlendirme = oturum kapanmış
+                .then(function (html) {
+                    d.innerHTML = html;
+                    tabloKur(d);
+                    if (!d.hidden) { tablolarHizala(); sigdir(); }
+                })
+                .catch(function () {
+                    d.setAttribute('data-hata', '1');
+                    d.innerHTML = '<div class="alert alert-warning mb-0"><i class="bi bi-wifi-off me-2"></i>Yüklenemedi. Düğmeye tekrar basın.</div>';
+                });
+        }
+        ayr.querySelectorAll('[data-rp-bolum-ac]').forEach(function (b) {
+            b.addEventListener('click', function () {
+                var bolum = b.getAttribute('data-rp-bolum-ac');
+                var hatali = parcalar[anahtar()] && parcalar[anahtar()].getAttribute('data-hata');
+                durum.bolum = durum.bolum === bolum && !hatali ? '' : bolum; // açık olana yeniden basınca kapanır; hatalıysa yeniden dener
+                goster();
+            });
+        });
+        ayr.querySelectorAll('[data-rp-ayr-pb]').forEach(function (b) {
+            b.addEventListener('click', function () { durum.pb = b.getAttribute('data-rp-ayr-pb'); goster(); });
         });
     });
 })();
