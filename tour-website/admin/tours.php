@@ -34,6 +34,32 @@ function tourGalleryClean($raw) {
     return $out;
 }
 
+// Tur videoları (tours.videos, JSON dizi: Medya'dan video dosyası ya da YouTube adresi) — kurallar includes/tour_videos.php
+// Sütun migrations/040_tur_videolari.sql ile eklenir; yoksa Videolar kartı uyarı gösterir, kayıt videolara dokunmaz
+require_once INCLUDES_PATH . 'tour_videos.php';
+try {
+    $hasVideoCol = (bool)$db->query("SHOW COLUMNS FROM tours LIKE 'videos'")->fetch();
+} catch (Exception $e) {
+    $hasVideoCol = false;
+}
+// Videolar kartındaki "en çok X MB" bilgisi: Medya yükleme sınırı (50 MB) ve sunucu php.ini sınırlarının küçüğü
+function tourIniBytes($v) {
+    $v = trim((string)$v);
+    if ($v === '') return 0;
+    $n = (float)$v;
+    switch (strtolower(substr($v, -1))) {
+        case 'g': $n *= 1024; // devam (bilerek)
+        case 'm': $n *= 1024;
+        case 'k': $n *= 1024;
+    }
+    return (int)$n;
+}
+$tourVideoMaxMb = 50;
+foreach (['upload_max_filesize', 'post_max_size'] as $iniKey) {
+    $b = tourIniBytes(ini_get($iniKey));
+    if ($b > 0) $tourVideoMaxMb = min($tourVideoMaxMb, (int)floor($b / 1048576));
+}
+
 // Sayfa ayarları işlemleri
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_page_settings'])) {
     $bgImage = $_POST['background_image'] ?? '';
@@ -71,6 +97,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !isset($_POST['save_page_settings']
     $galleryPosted = array_key_exists('gallery', $_POST);
     $galleryList = tourGalleryClean($_POST['gallery'] ?? '');
     $galleryJson = $galleryList ? json_encode($galleryList, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) : null;
+    // Videolar: alan formda yoksa (eski açık sekme / sütun henüz yok) mevcut videolar korunur
+    $videosPosted = $hasVideoCol && array_key_exists('videos', $_POST);
+    $videoList = tour_videos_clean($_POST['videos'] ?? '');
+    $videosJson = $videoList ? json_encode($videoList, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) : null;
 
     // Çeviriler
     $translations = $_POST['translations'] ?? [];
@@ -122,6 +152,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !isset($_POST['save_page_settings']
                     $defaultTrans['meta_title'] ?? '', $defaultTrans['meta_description'] ?? ''
                 ]);
                 $tourId = $db->lastInsertId();
+            }
+            if ($videosPosted) {
+                $db->prepare("UPDATE tours SET videos = ? WHERE id = ?")->execute([$videosJson, $tourId]);
             }
 
             // Çevirileri kaydet
@@ -190,6 +223,7 @@ if ($action === 'edit' && $id) {
 
 // Galeri listesi (form için)
 $editGallery = tourGalleryClean($editData['gallery'] ?? '');
+$editVideos = tour_videos_clean($editData['videos'] ?? '');
 
 // Sayfa ayarlarını al
 $pageSettings =$db->query("SELECT * FROM page_settings WHERE page_key = 'tours'")->fetch();
@@ -317,6 +351,36 @@ require_once __DIR__ . '/includes/header.php';
                         Henüz resim yok. <b>Resim Ekle</b>'ye basın: Kütüphane'den birden fazla resmi tıklayarak seçebilir ya da <b>Yükle</b> sekmesinden yeni resimleri toplu yükleyebilirsiniz (yüklenenler otomatik seçili gelir).
                     </div>
                     <small class="text-muted d-block mt-2">Resimler tur sayfasında bu sırayla görünür, misafir tıklayınca büyür. Sırayı oklarla değiştirin; <i class="bi bi-x-lg"></i> resmi yalnız galeriden çıkarır (Medya'dan silinmez). En çok <?= TOUR_GALLERY_MAX ?> resim. Değişiklikler <b>Kaydet</b>'e basınca geçerli olur.</small>
+                </div>
+            </div>
+
+            <!-- Videolar: tur sayfasında video bölümü (Medya'dan video dosyası ya da YouTube linki; tıklayınca oynar) -->
+            <div class="card mb-4">
+                <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+                    <h6 class="mb-0 fw-bold"><i class="bi bi-camera-video me-1"></i> Videolar <span class="text-muted fw-normal small" id="tvCount"></span></h6>
+                    <?php if ($hasVideoCol): ?>
+                    <button type="button" class="btn btn-sm btn-primary" id="tvAdd">
+                        <i class="bi bi-plus-lg me-1"></i> Medya'dan Video
+                    </button>
+                    <?php endif; ?>
+                </div>
+                <div class="card-body">
+                    <?php if (!$hasVideoCol): ?>
+                    <div class="alert alert-warning mb-0 small">Video eklemek için önce veritabanı güncellemesi gerekiyor (<code>migrations/040_tur_videolari.sql</code>). Güncelleme yapılana kadar turlar videosuz görünür, başka hiçbir şey değişmez.</div>
+                    <?php else: ?>
+                    <input type="hidden" name="videos" id="tour_videos" value="<?= e(json_encode($editVideos, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)) ?>">
+                    <label class="form-label small fw-semibold mb-1" for="tvYt">YouTube linki</label>
+                    <div class="input-group mb-1">
+                        <input type="text" id="tvYt" class="form-control" placeholder="https://www.youtube.com/watch?v=… · youtu.be/… · youtube.com/shorts/…" autocomplete="off">
+                        <button type="button" class="btn btn-outline-primary" id="tvYtAdd"><i class="bi bi-plus-lg me-1"></i> Ekle</button>
+                    </div>
+                    <div id="tvErr" class="text-danger small mb-2" role="alert" hidden></div>
+                    <div id="tvGrid" class="tg-admin-grid mt-3"></div>
+                    <div id="tvEmpty" class="text-muted small py-2">
+                        Henüz video yok. Telefondaki videoyu eklemek için <b>Medya'dan Video</b>'ya basın → <b>Yükle</b> sekmesinden videoyu seçin (yüklenen otomatik seçili gelir) → <b>Seç</b>. YouTube'daki bir video için linkini yukarıya yapıştırıp <b>Ekle</b>'ye basın.
+                    </div>
+                    <small class="text-muted d-block mt-2">Videolar tur sayfasında bu sırayla görünür, misafir tıklayınca oynar. Dosya: mp4 / webm, en çok <?= (int)$tourVideoMaxMb ?> MB. Daha büyük videolar ve iPhone'un .mov videoları için videoyu YouTube'a yükleyip linkini ekleyin. <i class="bi bi-x-lg"></i> videoyu yalnız turdan çıkarır (Medya'dan silinmez). En çok <?= (int)TOUR_VIDEOS_MAX ?> video. Değişiklikler <b>Kaydet</b>'e basınca geçerli olur.</small>
+                    <?php endif; ?>
                 </div>
             </div>
         </div>
@@ -531,6 +595,9 @@ require_once __DIR__ . '/includes/header.php';
 .tg-admin-n{position:absolute;top:6px;left:6px;background:rgba(0,0,0,.6);color:#fff;font-size:11px;padding:1px 7px;border-radius:10px}
 .tg-admin-bar{position:absolute;left:0;right:0;bottom:0;display:flex;gap:4px;justify-content:center;padding:6px;background:linear-gradient(transparent,rgba(0,0,0,.55))}
 .tg-admin-bar .btn{padding:2px 8px;line-height:1.2}
+.tg-admin-item video{width:100%;height:100%;object-fit:cover;display:block;background:#000}
+.tv-admin-badge{position:absolute;top:6px;right:6px;background:rgba(0,0,0,.6);color:#fff;font-size:11px;padding:1px 7px;border-radius:10px}
+.tv-admin-badge.yt{background:#d00}
 </style>
 
 <script>
@@ -648,6 +715,144 @@ document.querySelectorAll('input[name*="[slug]"]').forEach(function(slugInput) {
             });
             render();
             if (full) alert('Galeride en çok ' + MAX + ' resim olabilir; fazlası eklenmedi.');
+        });
+    });
+    render();
+})();
+
+// Tur videoları (Videolar kartı): liste gizli alanda JSON (video dosyası yolu ya da YouTube adresi), Kaydet ile yazılır.
+// Kurallar includes/tour_videos.php ile aynı; sunucu kayıtta yeniden denetler.
+(function () {
+    const input = document.getElementById('tour_videos');
+    if (!input) return;
+    const grid = document.getElementById('tvGrid');
+    const empty = document.getElementById('tvEmpty');
+    const count = document.getElementById('tvCount');
+    const yt = document.getElementById('tvYt');
+    const err = document.getElementById('tvErr');
+    const MAX = <?= (int)TOUR_VIDEOS_MAX ?>;
+    const UP = <?= json_encode(UPLOADS_URL, JSON_HEX_TAG) ?>, AS = <?= json_encode(ASSETS_URL, JSON_HEX_TAG) ?>;
+    let list = [];
+    try { list = JSON.parse(input.value || '[]'); } catch (e) { list = []; }
+    if (!Array.isArray(list)) list = [];
+
+    // YouTube adresi → kayıt biçimi ("…/watch?v=ID" ya da "…/shorts/ID"); YouTube video adresi değilse ''
+    function ytNorm(s) {
+        s = String(s || '').trim();
+        if (!s) return '';
+        if (!/^https?:\/\//i.test(s)) {
+            if (!/^(www\.|m\.)?(youtube\.com|youtu\.be|youtube-nocookie\.com)\//i.test(s)) return '';
+            s = 'https://' + s;
+        }
+        let u;
+        try { u = new URL(s); } catch (e) { return ''; }
+        const h = u.hostname.toLowerCase().replace(/^(www\.|m\.)/, '');
+        const p = u.pathname.split('/');
+        let id = '', short = false;
+        if (h === 'youtu.be') id = p[1] || '';
+        else if (h === 'youtube.com' || h === 'youtube-nocookie.com') {
+            if (p[1] === 'watch') id = u.searchParams.get('v') || '';
+            else if (p[1] === 'shorts') { id = p[2] || ''; short = true; }
+            else if (p[1] === 'embed' || p[1] === 'live' || p[1] === 'v') id = p[2] || '';
+        }
+        if (!/^[A-Za-z0-9_-]{11}$/.test(id)) return '';
+        return short ? 'https://www.youtube.com/shorts/' + id : 'https://www.youtube.com/watch?v=' + id;
+    }
+    // Medya'dan seçilen video dosyası yolu (sunucudaki kuralla aynı)
+    function fileOk(p) {
+        return typeof p === 'string' && p.length <= 255 && p.indexOf('..') === -1 && /^[A-Za-z0-9][A-Za-z0-9_\-\/.]*\.(mp4|webm|ogv)$/i.test(p);
+    }
+    function ytId(v) { const m = /^https:\/\/www\.youtube\.com\/(?:watch\?v=|shorts\/)([A-Za-z0-9_-]{11})$/.exec(v); return m ? m[1] : ''; }
+    function key(v) { const id = ytId(v); return id ? 'yt:' + id : 'f:' + v; }
+    function has(v) { const k = key(v); return list.some(function (x) { return key(x) === k; }); }
+    function url(p) {
+        if (/^https?:\/\//i.test(p)) return p;
+        if (p.indexOf('img/') === 0 || p.indexOf('video/') === 0) return AS + p;
+        return UP + p;
+    }
+    function showErr(msg) { err.textContent = msg || ''; err.hidden = !msg; }
+    function button(icon, title, disabled, fn, danger) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'btn btn-sm ' + (danger ? 'btn-danger' : 'btn-light');
+        b.title = title;
+        b.setAttribute('aria-label', title);
+        b.disabled = disabled;
+        b.innerHTML = '<i class="bi ' + icon + '"></i>';
+        b.addEventListener('click', fn);
+        return b;
+    }
+    function move(i, dir) {
+        const j = i + dir;
+        if (j < 0 || j >= list.length) return;
+        const t = list[i]; list[i] = list[j]; list[j] = t;
+        render();
+    }
+    function render() {
+        input.value = JSON.stringify(list);
+        count.textContent = list.length ? '(' + list.length + ' video)' : '';
+        empty.style.display = list.length ? 'none' : '';
+        grid.innerHTML = '';
+        list.forEach(function (v, i) {
+            const item = document.createElement('div');
+            item.className = 'tg-admin-item';
+            const id = ytId(v);
+            const badge = document.createElement('span');
+            if (id) {
+                const img = document.createElement('img');
+                img.src = 'https://i.ytimg.com/vi/' + id + '/hqdefault.jpg'; img.alt = ''; img.loading = 'lazy';
+                item.appendChild(img);
+                badge.className = 'tv-admin-badge yt';
+                badge.textContent = v.indexOf('/shorts/') !== -1 ? 'Shorts' : 'YouTube';
+            } else {
+                const vid = document.createElement('video');
+                vid.muted = true; vid.preload = 'metadata'; vid.playsInline = true;
+                vid.src = url(v) + '#t=0.1';
+                item.appendChild(vid);
+                badge.className = 'tv-admin-badge';
+                badge.textContent = 'Dosya';
+            }
+            const no = document.createElement('span');
+            no.className = 'tg-admin-n'; no.textContent = i + 1;
+            const bar = document.createElement('div');
+            bar.className = 'tg-admin-bar';
+            bar.appendChild(button('bi-arrow-left', 'Öne al', i === 0, function () { move(i, -1); }));
+            bar.appendChild(button('bi-arrow-right', 'Arkaya al', i === list.length - 1, function () { move(i, 1); }));
+            bar.appendChild(button('bi-play-fill', 'İzle (yeni sekme)', false, function () { window.open(id ? v : url(v), '_blank', 'noopener'); }));
+            bar.appendChild(button('bi-x-lg', 'Turdan çıkar', false, function () { list.splice(i, 1); showErr(''); render(); }, true));
+            item.appendChild(no); item.appendChild(badge); item.appendChild(bar);
+            grid.appendChild(item);
+        });
+    }
+    function addYt() {
+        if (!yt.value.trim()) { showErr('Önce YouTube linkini yapıştırın.'); yt.focus(); return; }
+        const v = ytNorm(yt.value);
+        if (!v) { showErr('Bu bir YouTube video linki değil. Örnek: https://www.youtube.com/watch?v=… · https://youtu.be/… · https://www.youtube.com/shorts/…'); return; }
+        if (has(v)) { showErr('Bu video zaten listede.'); return; }
+        if (list.length >= MAX) { showErr('En çok ' + MAX + ' video eklenebilir.'); return; }
+        list.push(v);
+        yt.value = '';
+        showErr('');
+        render();
+    }
+    document.getElementById('tvYtAdd').addEventListener('click', addYt);
+    // Enter tur formunu kaydetmesin, linki eklesin
+    yt.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); addYt(); } });
+    yt.addEventListener('input', function () { showErr(''); });
+    document.getElementById('tvAdd').addEventListener('click', function () {
+        showErr('');
+        openMediaPickerMulti('video', function (items) {
+            let full = false, bad = false;
+            items.forEach(function (m) {
+                if (!m || typeof m.file_path !== 'string' || m.file_path === '') return;
+                if (m.file_type !== 'video' || !fileOk(m.file_path)) { bad = true; return; }
+                if (has(m.file_path)) return;
+                if (list.length >= MAX) { full = true; return; }
+                list.push(m.file_path);
+            });
+            render();
+            if (full) showErr('En çok ' + MAX + ' video eklenebilir; fazlası eklenmedi.');
+            else if (bad) showErr('Yalnız mp4 / webm video dosyaları eklenebilir; uymayan seçim eklenmedi.');
         });
     });
     render();

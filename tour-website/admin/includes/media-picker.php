@@ -407,14 +407,27 @@ function handlePickerUpload(files) {
         `;
         progressDiv.appendChild(item);
         
+        // Hata sebebi X'in yanında yazılır (ör. "Dosya çok büyük (sunucu limiti)", "Desteklenmeyen dosya formatı")
+        const fail = (msg) => {
+            item.innerHTML = `
+                <span class="small flex-grow-1">${file.name}</span>
+                <i class="bi bi-x-circle-fill text-danger"></i>
+            `;
+            const why = document.createElement('small');
+            why.className = 'text-danger';
+            why.textContent = msg;
+            item.insertBefore(why, item.lastElementChild);
+        };
+
         fetch('<?= ADMIN_URL ?>/api/upload.php', {
             method: 'POST',
             body: formData
         })
         .then(r => r.json())
+        .catch(() => ({ success: false, error: 'Yüklenemedi (dosya çok büyük olabilir)' }))
         .then(data => {
             completed++;
-            if (data.success) {
+            if (data && data.success) {
                 // Çoklu modda yeni yüklenen dosya otomatik seçili gelir
                 if (mediaPickerMulti && data.media && (mediaPickerType === 'all' || data.media.file_type === mediaPickerType) && !mediaPickerIsSelected(data.media.id)) {
                     selectedMediaList.push(data.media);
@@ -425,12 +438,9 @@ function handlePickerUpload(files) {
                     <i class="bi bi-check-circle-fill text-success"></i>
                 `;
             } else {
-                item.innerHTML = `
-                    <span class="small flex-grow-1">${file.name}</span>
-                    <i class="bi bi-x-circle-fill text-danger"></i>
-                `;
+                fail((data && data.error) || 'Yüklenemedi');
             }
-            
+
             if (completed === files.length) {
                 setTimeout(() => {
                     document.querySelector('#mediaPickerTabs button[data-tab="library"]').click();

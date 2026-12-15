@@ -6,6 +6,7 @@
  */
 
 require_once __DIR__ . '/core.php';
+require_once dirname(__DIR__) . '/tour_videos.php';
 
 /** Tur sayfalarına özel metinler */
 function sl_tour_t($key, $vars = []) {
@@ -20,6 +21,9 @@ function sl_tour_t($key, $vars = []) {
             'all' => 'Tüm turlar',
             'photos' => 'Fotoğraflar',
             'photo' => 'Fotoğraf',
+            'videos' => 'Videolar',
+            'video' => 'Video',
+            'play' => 'Videoyu oynat',
             'prev' => 'Önceki',
             'next' => 'Sonraki',
             'close' => 'Kapat',
@@ -35,6 +39,9 @@ function sl_tour_t($key, $vars = []) {
             'all' => 'All tours',
             'photos' => 'Photos',
             'photo' => 'Photo',
+            'videos' => 'Videos',
+            'video' => 'Video',
+            'play' => 'Play video',
             'prev' => 'Previous',
             'next' => 'Next',
             'close' => 'Close',
@@ -50,6 +57,9 @@ function sl_tour_t($key, $vars = []) {
             'all' => 'Alle Touren',
             'photos' => 'Fotos',
             'photo' => 'Foto',
+            'videos' => 'Videos',
+            'video' => 'Video',
+            'play' => 'Video abspielen',
             'prev' => 'Zurück',
             'next' => 'Weiter',
             'close' => 'Schließen',
@@ -65,6 +75,9 @@ function sl_tour_t($key, $vars = []) {
             'all' => 'Все экскурсии',
             'photos' => 'Фотографии',
             'photo' => 'Фото',
+            'videos' => 'Видео',
+            'video' => 'Видео',
+            'play' => 'Смотреть видео',
             'prev' => 'Назад',
             'next' => 'Далее',
             'close' => 'Закрыть',
@@ -245,6 +258,157 @@ function sl_tour_gallery_js() {
 })();
 </script>
 JS;
+}
+
+/**
+ * Tur videoları (Tur Yönetimi > Turlar > Videolar, tours.videos JSON dizisi; kurallar includes/tour_videos.php)
+ * Dönüş: [['t' => 'yt' (YouTube) | 'f' (dosya), 'href' => bağlantı, 'title' => "Tur adı — Video 1",
+ *          yt: 'id', 's' (dikey/Shorts), 'thumb' | f: 'src', 'type'], ...]; video yoksa []
+ * Sütun henüz yoksa ($tour['videos'] gelmez) [] döner.
+ */
+function sl_tour_videos($tour) {
+    $out = [];
+    foreach (tour_videos_list($tour['videos'] ?? '') as $v) {
+        $title = $tour['title'] . ' — ' . sl_tour_t('video') . ' ' . (count($out) + 1);
+        if ($v['t'] === 'yt') {
+            $out[] = ['t' => 'yt', 'id' => $v['id'], 's' => $v['s'], 'href' => $v['v'],
+                      'thumb' => 'https://i.ytimg.com/vi/' . $v['id'] . '/hqdefault.jpg', 'title' => $title];
+        } else {
+            $src = getMediaUrl($v['p']);
+            $out[] = ['t' => 'f', 'src' => $src, 'type' => $v['m'], 'href' => $src, 'title' => $title];
+        }
+    }
+    return $out;
+}
+
+/**
+ * Video bölümü (ızgara: kapak + oynat simgesi; tek video tam genişlik).
+ * Tıklayınca pencerede oynar (YouTube yalnız tıklanınca yüklenir); JS yoksa bağlantı videoyu açar.
+ */
+function sl_tour_videos_html($items) {
+    $n = count($items);
+    if (!$n) return;
+    ?>
+<div class="tv-wrap" id="videolar">
+  <h3 class="tv-t"><?= e(sl_tour_t('videos')) ?> <small>(<?= $n ?>)</small></h3>
+  <div class="tv-grid n<?= min($n, 2) ?>"><?php foreach ($items as $i => $v): ?><a class="tv-i" href="<?= e($v['href']) ?>" data-tv-i="<?= (int)$i ?>" aria-label="<?= e(sl_tour_t('play') . ': ' . $v['title']) ?>"<?= $v['t'] === 'yt' ? ' target="_blank" rel="noopener"' : '' ?>><?php if ($v['t'] === 'yt'): ?><img src="<?= e($v['thumb']) ?>" alt="" width="480" height="360" loading="lazy" decoding="async"><?php else: ?><video src="<?= e($v['src']) ?>#t=0.1" muted playsinline preload="metadata" tabindex="-1" aria-hidden="true"></video><?php endif; ?><span class="tv-play" aria-hidden="true"><i class="bi bi-play-fill"></i></span></a><?php endforeach; ?></div>
+</div>
+<?php
+}
+
+/** Video penceresi + video listesi (sayfada bir kez) */
+function sl_tour_videos_lightbox($items) {
+    if (!$items) return;
+    $data = array_map(function ($v) {
+        return $v['t'] === 'yt'
+            ? ['t' => 'yt', 'id' => $v['id'], 's' => $v['s'] ? 1 : 0, 'title' => $v['title']]
+            : ['t' => 'f', 'src' => $v['src'], 'type' => $v['type'], 'title' => $v['title']];
+    }, $items);
+    ?>
+<div class="tv-lb" id="tvLb" role="dialog" aria-modal="true" aria-label="<?= e(sl_tour_t('videos')) ?>" hidden>
+  <button type="button" class="tv-x" data-tv-x aria-label="<?= e(sl_tour_t('close')) ?>"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
+  <div class="tv-box" id="tvBox"></div>
+</div>
+<script type="application/json" id="tvData"><?= sl_json($data) ?></script>
+<?php
+}
+
+/** Video penceresi davranışı — footer'da $extraJs ile basılır. Kapatınca video kaldırılır (oynatma durur). */
+function sl_tour_videos_js() {
+    return <<<'JS'
+<script>
+(function () {
+  var lb = document.getElementById('tvLb'), data = document.getElementById('tvData'), box = document.getElementById('tvBox');
+  if (!lb || !data || !box) return;
+  var items;
+  try { items = JSON.parse(data.textContent); } catch (e) { return; }
+  if (!items || !items.length) return;
+  var x = lb.querySelector('[data-tv-x]'), last = null;
+  function open(i) {
+    var v = items[i], el;
+    if (!v) return;
+    last = document.activeElement;
+    box.innerHTML = '';
+    if (v.t === 'yt') {
+      el = document.createElement('div');
+      el.className = 'tv-yt' + (v.s ? ' tv-s' : '');
+      var f = document.createElement('iframe');
+      f.src = 'https://www.youtube-nocookie.com/embed/' + encodeURIComponent(v.id) + '?autoplay=1&rel=0&playsinline=1';
+      f.title = v.title;
+      f.setAttribute('allow', 'autoplay; encrypted-media; picture-in-picture; fullscreen');
+      f.setAttribute('allowfullscreen', '');
+      f.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
+      el.appendChild(f);
+    } else {
+      el = document.createElement('video');
+      el.controls = true;
+      el.autoplay = true;
+      el.setAttribute('playsinline', '');
+      el.preload = 'auto';
+      el.setAttribute('aria-label', v.title);
+      el.src = v.src;
+    }
+    box.appendChild(el);
+    lb.hidden = false;
+    document.documentElement.style.overflow = 'hidden';
+    x.focus();
+    if (el.tagName === 'VIDEO') { var p = el.play(); if (p && p.catch) p.catch(function () {}); }
+  }
+  function close() {
+    lb.hidden = true;
+    box.innerHTML = '';
+    document.documentElement.style.overflow = '';
+    if (last && last.focus) last.focus();
+  }
+  document.addEventListener('click', function (e) {
+    var a = e.target.closest('[data-tv-i]');
+    if (a) { e.preventDefault(); open(parseInt(a.getAttribute('data-tv-i'), 10) || 0); }
+  });
+  lb.addEventListener('click', function (e) {
+    if (e.target.closest('[data-tv-x]') || e.target === lb || e.target === box) close();
+  });
+  document.addEventListener('keydown', function (e) {
+    if (lb.hidden) return;
+    if (e.key === 'Escape') { close(); }
+    else if (e.key === 'Tab') {
+      var f = [x, box.querySelector('video, iframe')].filter(Boolean);
+      var i = f.indexOf(document.activeElement);
+      e.preventDefault();
+      f[(i + (e.shiftKey ? -1 : 1) + f.length) % f.length].focus();
+    }
+  });
+})();
+</script>
+JS;
+}
+
+/** Video bölümü + pencere stili — yalnız videosu olan tur sayfasında $extraCss'e eklenir */
+function sl_tour_videos_css() {
+    return '<style>'
+        // Bölüm (ızgara)
+        . '.tv-wrap{margin-top:2.4rem}'
+        . '.tv-t{font-family:var(--ff-d);font-size:1.4rem;font-weight:700;margin:0 0 1rem}'
+        . '.tv-t small{font-size:.9rem;font-weight:500;color:var(--muted);margin-left:.25rem}'
+        . '.tv-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}'
+        . '.tv-grid.n1{grid-template-columns:1fr}'
+        . '.tv-i{position:relative;display:block;overflow:hidden;border-radius:14px;background:#000;aspect-ratio:16/9}'
+        . '.tv-i img,.tv-i video{width:100%;height:100%;object-fit:cover;display:block;pointer-events:none;transition:transform .45s}'
+        . '.tv-i:hover img,.tv-i:hover video{transform:scale(1.04)}'
+        . '.tv-i:focus-visible{outline:3px solid var(--accent);outline-offset:2px}'
+        . '.tv-play{position:absolute;left:50%;top:50%;width:64px;height:64px;margin:-32px 0 0 -32px;border-radius:50%;background:rgba(0,0,0,.55);border:2px solid rgba(255,255,255,.85);color:#fff;font-size:2rem;display:flex;align-items:center;justify-content:center;transition:background .2s,transform .2s}'
+        . '.tv-i:hover .tv-play,.tv-i:focus-visible .tv-play{background:var(--accent);transform:scale(1.08)}'
+        . '@media(max-width:575.98px){.tv-grid{grid-template-columns:1fr;gap:10px}.tv-play{width:54px;height:54px;margin:-27px 0 0 -27px;font-size:1.7rem}}'
+        // Video penceresi
+        . '.tv-lb{position:fixed;inset:0;z-index:2100;display:flex;align-items:center;justify-content:center;padding:70px 12px 20px;background:rgba(8,8,8,.94)}'
+        . '.tv-lb[hidden]{display:none}'
+        . '.tv-box{width:100%;display:flex;align-items:center;justify-content:center}'
+        . '.tv-box video{display:block;max-width:100%;max-height:calc(100vh - 100px);max-height:calc(100dvh - 100px);border-radius:8px;background:#000}'
+        . '.tv-yt{width:min(100%,1100px,calc((100vh - 100px) * 16 / 9));width:min(100%,1100px,calc((100dvh - 100px) * 16 / 9));aspect-ratio:16/9}'
+        . '.tv-yt.tv-s{width:min(100%,calc((100vh - 100px) * 9 / 16));width:min(100%,calc((100dvh - 100px) * 9 / 16));aspect-ratio:9/16}'
+        . '.tv-yt iframe{display:block;width:100%;height:100%;border:0;border-radius:8px;background:#000}'
+        . '.tv-lb .tv-x{position:absolute;top:14px;right:14px;width:48px;height:48px;border:0;border-radius:50%;background:rgba(255,255,255,.14);color:#fff;font-size:1.3rem;display:flex;align-items:center;justify-content:center;cursor:pointer}'
+        . '.tv-lb .tv-x:hover{background:rgba(255,255,255,.28)}'
+        . '</style>';
 }
 
 /** Tur kartları için küçük stil (kartlar eşit boy, düğme altta) — sayfa <head>'ine $extraCss ile girer */
