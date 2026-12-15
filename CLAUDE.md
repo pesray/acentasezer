@@ -90,3 +90,14 @@ Output: `e($string)` fonksiyonu (`htmlspecialchars()` wrapper) — tüm kullanı
 - `.env` dosyası git'e commit edilmemeli — `.gitignore`'a eklendiğinden emin ol
 - CSRF token: `<meta name="csrf-token">` içinde (session'dan), AJAX isteklerinde gönderilmeli
 - Admin sayfaları `require_once '../includes/auth.php'; requireLogin();` ile başlamalı
+
+## Alt ajan düzeni (Sezer, 2026-12-15: token tasarrufu; 2026-12-16: TÜM oturumlarda varsayılan)
+
+Bu düzen bu projedeki **bütün oturumlar** (Admin Panel, Site, Seo ve yeni açılanlar) için varsayılandır. Sezer bunu her işte ayrıca söylemez/yazmaz; oturum kendiliğinden uygular.
+
+Oturumun ana modeli (Opus) **şef**tir. İşin uygun kısımlarını `kodcu` alt ajanına (Haiku, tanım: `.claude/agents/kodcu.md`) verir:
+- **Kodcuya:** dosya okuma/arama, CSV/log tarama, test çalıştırma, test ortamında basit ve sınırları belli kod (görünüm, metin, küçük PHP değişikliği).
+- **Şefte kalır:** rezervasyon alanı ile para/pass/kur hesapları (gerekirse kodcu yalnız okur), kodcunun her değişikliğinin son kontrolü (`git diff` + şefin kendi testi), Sezer'e rapor, commit/push/deploy, canlı kontrol, canlı veri.
+- Kodcuya iş verirken: amaç, dokunacağı dosyalar, kapsam dışı olanlar ve kabul testi açıkça yazılır.
+- Kodcu "bitti" dese de şef doğrulamadan Sezer'e "hazır" denmez. Hata varsa şef düzeltir ya da net bir düzeltme talimatıyla geri verir.
+- İlk işlerde token harcaması karşılaştırılır; tasarruf çıkmazsa Sezer'e söylenir.
