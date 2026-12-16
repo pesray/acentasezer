@@ -18,7 +18,7 @@ $wa = sl_whatsapp_number();
 $langs = getActiveLanguages();
 $full = !empty($_GET['full']);
 
-$langNames = ['tr' => 'Türkçe', 'en' => 'English', 'de' => 'Deutsch', 'ru' => 'Русский'];
+$langNames = ['tr' => 'Türkçe', 'en' => 'English', 'de' => 'Deutsch', 'ru' => 'Русский', 'ar' => 'العربية'];
 
 // Bölgeler ve para birimine göre en düşük tek yön fiyat (araç başı)
 $dests = [];
@@ -95,7 +95,7 @@ $out[] = '';
 $out[] = '## Main pages';
 foreach ($langs as $l) {
     $c = $l['code'];
-    $out[] = '- ' . ($langNames[$c] ?? $l['native_name']) . ': [' . ($c === 'tr' ? 'Anasayfa' : ($c === 'de' ? 'Startseite' : ($c === 'ru' ? 'Главная' : 'Home'))) . '](' . langUrl('', $c) . ') · [' . sl_t('all_transfers', [], $c) . '](' . langUrl(getPageSlugByKey('destinations', $c), $c) . ') · [' . sl_t('faq_t', [], $c) . '](' . langUrl(getPageSlugByKey('faq', $c), $c) . ') · [' . sl_t('contact_t', [], $c) . '](' . langUrl(getPageSlugByKey('contact', $c), $c) . ')';
+    $out[] = '- ' . ($langNames[$c] ?? $l['native_name']) . ': [' . ($c === 'tr' ? 'Anasayfa' : ($c === 'de' ? 'Startseite' : ($c === 'ru' ? 'Главная' : ($c === 'ar' ? 'الرئيسية' : 'Home')))) . '](' . langUrl('', $c) . ') · [' . sl_t('all_transfers', [], $c) . '](' . langUrl(getPageSlugByKey('destinations', $c), $c) . ') · [' . sl_t('faq_t', [], $c) . '](' . langUrl(getPageSlugByKey('faq', $c), $c) . ') · [' . sl_t('contact_t', [], $c) . '](' . langUrl(getPageSlugByKey('contact', $c), $c) . ')';
 }
 $out[] = '';
 

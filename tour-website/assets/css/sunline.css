@@ -601,3 +601,49 @@ section[id],header[id],footer[id],.sec[id]{scroll-margin-top:90px}
 /* Telefon: düğme logonun sağında; menü başlığın altında ekranın sağına yaslanır (dar ekranda taşmasın) */
 .cur-dd-m{position:static}
 .cur-dd-m .cur-menu[data-bs-popper]{right:12px;left:auto;top:100%;margin-top:-2px}
+
+/* =====================================================================
+   Sağdan sola diller (Arapça) — <html dir="rtl"> (includes/header.php, languages.is_rtl)
+   Bootstrap'ın RTL sürümü yüklenir; burada yalnız temanın kendi sol/sağ kuralları aynalanır.
+   ===================================================================== */
+html[lang=ar]{--ff-d:'Zilla Slab','Noto Kufi Arabic',serif;--ff:'Hanken Grotesk','IBM Plex Sans Arabic',sans-serif}
+html[lang=ar] body *{letter-spacing:0!important} /* harf aralığı Arapça harflerin bitişikliğini bozar */
+html[lang=ar] body{line-height:1.6}
+[dir=rtl] .promo-track{padding-left:0;padding-right:100%;animation-name:mqr}
+@keyframes mqr{to{transform:translateX(100%)}}
+[dir=rtl] .promo-x{right:auto;left:0}
+[dir=rtl] .rc-badge{right:auto;left:14px}
+[dir=rtl] .wa{left:auto;right:20px}
+[dir=rtl] .skip{left:auto;right:-9999px;border-radius:0 0 0 10px}
+[dir=rtl] .skip:focus{right:0}
+/* Spam tuzağı alanları (iletişim + rezervasyon formu) satır içi left:-9999px; sağdan solda sol taşma kaydırılabildiği için sağa alınır */
+[dir=rtl] [style*="left:-9999px"]{left:auto!important;right:-9999px!important}
+[dir=rtl] .hero .bc li+li::before{margin-right:0;margin-left:6px} /* '›' sağdan solda kendiliğinden '‹' görünür (Unicode aynalama) */
+[dir=rtl] .rc-disc{direction:ltr;unicode-bidi:isolate} /* "−10 €" ters dönmesin */
+[dir=rtl] .faq-it summary{padding:18px 20px 18px 54px}
+[dir=rtl] .faq-it summary::after{right:auto;left:18px}
+[dir=rtl] :is(.vspec i,.tour-meta i,.vh-s i,.pax-row .badge-n i,.spin){margin-right:0;margin-left:4px}
+[dir=rtl] .vprice{text-align:left}
+[dir=rtl] .prose ul,[dir=rtl] .prose ol{padding-left:0;padding-right:1.3rem}
+[dir=rtl] .prose blockquote{border-left:0;border-right:3px solid var(--accent);padding:.4rem 1rem .4rem 0}
+[dir=rtl] .wz .trip del{margin-left:0;margin-right:6px}
+[dir=rtl] .wz-tot del{margin-left:0;margin-right:8px}
+[dir=rtl] .fm .req{margin-left:0;margin-right:2px}
+[dir=rtl] .wz-btns{margin-left:0;margin-right:auto}
+[dir=rtl] .vh{text-align:right;padding:10px 10px 10px 14px}
+[dir=rtl] .vh-p{text-align:left}
+[dir=rtl] .ck{right:auto;left:16px}
+[dir=rtl] .rv-stars-fg{left:auto;right:0}
+[dir=rtl] .cur-dd-m .cur-menu[data-bs-popper]{right:auto;left:12px}
+/* Telefon, e-posta, uçuş no.: soldan sağa yazılır */
+[dir=rtl] :is(input[type=tel],input[type=email]){direction:ltr;text-align:right}
+/* Yorum kaydırıcısı (sl-yorum.js soldan sağa hesaplar; yorumlar da çoğunlukla Latin harfli) */
+[dir=rtl] :is(.rv-track,.rv-nav){direction:ltr}
+[dir=rtl] .rv-txt{unicode-bidi:plaintext}
+@media(max-width:767.98px){
+  [dir=rtl] .vrow{text-align:right}
+  [dir=rtl] .vprice{text-align:right}
+  [dir=rtl] .wa{left:auto;right:14px}
+}
+@media(max-width:575.98px){[dir=rtl] .vh-p{text-align:right}}
+@media(max-width:991.98px){[dir=rtl] .ck{left:12px;right:12px}}

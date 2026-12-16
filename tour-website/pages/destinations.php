@@ -38,7 +38,7 @@ foreach (sl_region_filters() as $f) {
     if ($k === '' || empty($used[$k])) continue;
     $filters[] = ['k' => $k, 'l' => $f['l'][$lang] ?? ($f['l']['en'] ?? $k)];
 }
-$allLabel = $reg['all_label'][$lang] ?? ($reg['all_label']['en'] ?? 'All');
+$allLabel = $reg['all_label'][$lang] ?? (sl_default_base()['regions']['all_label'][$lang] ?? ($reg['all_label']['en'] ?? 'All'));
 
 $faq = sl_section('faq');
 $faqItems = $faq['_active'] ? array_values(array_filter((array)($faq['items'] ?? []), function ($i) { return trim((string)($i['q'] ?? '')) !== '' && trim((string)($i['a'] ?? '')) !== ''; })) : [];

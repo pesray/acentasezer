@@ -80,7 +80,7 @@ function sl_render_home() {
         $label = $f['l'][$lang] ?? ($f['l']['en'] ?? $k);
         $filters[] = ['k' => $k, 'l' => $label];
     }
-    $allLabel = $reg['all_label'][$lang] ?? ($reg['all_label']['en'] ?? 'All');
+    $allLabel = $reg['all_label'][$lang] ?? (sl_default_base()['regions']['all_label'][$lang] ?? ($reg['all_label']['en'] ?? 'All'));
 
     $photos = array_values(array_filter((array)($guests['photos'] ?? []), function ($p) { return trim((string)$p) !== ''; }));
     $showGuests = $guests['_active'] && $photos;

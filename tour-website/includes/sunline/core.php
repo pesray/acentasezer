@@ -12,7 +12,7 @@
  */
 
 // Not: Bu dosya her zaman require_once ile yüklenmelidir.
-if (!defined('SL_ASSET_VER')) define('SL_ASSET_VER', '1.2.18');
+if (!defined('SL_ASSET_VER')) define('SL_ASSET_VER', '1.2.19');
 
 require_once __DIR__ . '/defaults.php';
 require_once __DIR__ . '/reviews.php';
@@ -384,6 +384,8 @@ function sl_place_name($title) {
     $t = trim((string)$title);
     $p = preg_replace('/\s+(vip\s+)?transfer(i|leri)?\s*$/iu', '', $t);
     $p = preg_replace('/^(vip\s+)?(трансфер|transfer)\s+(в\s+|nach\s+|to\s+)?/iu', '', $p);
+    // Arapça başlık kalıbı: "نقل إلى سيدا" (Side'ye transfer) → "سيدا"
+    $p = preg_replace('/^(نقل|توصيل)\s+(vip\s+)?(إلى\s+)?/iu', '', $p);
     $p = trim($p);
     return $p !== '' ? $p : $t;
 }
@@ -520,6 +522,8 @@ function sl_link($u) {
  */
 function sl_link_visible($u) {
     $u = trim((string)$u);
+    // Bu dilde yayında çevirili blog yazısı yoksa (ör. Arapça, çeviri gelene kadar) blog bağlantısı gösterilmez
+    if (preg_match('/^(?:\{blog\}|(?:\{home\})?#blog)$/', $u) && empty(sl_blog_langs()[sl_lang()])) return false;
     if (!preg_match('/^(?:\{home\})?#([\w-]+)$/', $u, $m)) return true;
     $map = ['bolgeler' => 'regions', 'bilgi' => 'info', 'misafir' => 'guests', 'yorumlar' => 'reviews', 'blog' => 'blog', 'sss' => 'faq'];
     if (!isset($map[$m[1]])) return true;
@@ -593,8 +597,8 @@ function sl_money($amount, $currency, $space = false) {
     $lang = sl_lang();
     $amount = (float)$amount;
     $dec = (abs($amount - round($amount)) < 0.001) ? 0 : 2;
-    $th = $lang === 'en' ? ',' : ($lang === 'ru' ? ' ' : '.');
-    $dp = $lang === 'en' ? '.' : ',';
+    $th = ($lang === 'en' || $lang === 'ar') ? ',' : ($lang === 'ru' ? ' ' : '.');
+    $dp = ($lang === 'en' || $lang === 'ar') ? '.' : ',';
     $num = number_format($amount, $dec, $dp, $th);
     $cur = strtoupper(trim((string)$currency));
     $sym = sl_currency_symbol($cur);
@@ -696,6 +700,7 @@ function sl_currency_name($c) {
         'en' => ['EUR' => 'Euro', 'TRY' => 'Turkish Lira', 'USD' => 'US Dollar', 'GBP' => 'British Pound'],
         'de' => ['EUR' => 'Euro', 'TRY' => 'Türkische Lira', 'USD' => 'US-Dollar', 'GBP' => 'Britisches Pfund'],
         'ru' => ['EUR' => 'Евро', 'TRY' => 'Турецкая лира', 'USD' => 'Доллар США', 'GBP' => 'Фунт стерлингов'],
+        'ar' => ['EUR' => 'يورو', 'TRY' => 'ليرة تركية', 'USD' => 'دولار أمريكي', 'GBP' => 'جنيه إسترليني'],
     ];
     $lang = sl_lang();
     $map = $names[$lang] ?? $names['en'];
@@ -704,7 +709,7 @@ function sl_currency_name($c) {
 
 /** "Para birimi" etiketi (aktif dil) */
 function sl_currency_label() {
-    $l = ['tr' => 'Para birimi', 'en' => 'Currency', 'de' => 'Währung', 'ru' => 'Валюта'];
+    $l = ['tr' => 'Para birimi', 'en' => 'Currency', 'de' => 'Währung', 'ru' => 'Валюта', 'ar' => 'العملة'];
     return $l[sl_lang()] ?? $l['en'];
 }
 
@@ -762,7 +767,7 @@ function sl_currency_matrix($rows) {
     foreach ($rows as $r) {
         $byCur[$r['c']][$r['lang']][(int)$r['vid']] = (float)$r['p'];
     }
-    $order = ['de' => 1, 'en' => 2, 'tr' => 3, 'ru' => 4];
+    $order = ['de' => 1, 'en' => 2, 'tr' => 3, 'ru' => 4, 'ar' => 5];
     $out = [];
     foreach ($byCur as $cur => $langs) {
         $best = null;
@@ -933,7 +938,17 @@ function sl_is_airport_title($s) {
 function sl_region_filters() {
     $r = sl_section('regions');
     $f = $r['filters'] ?? [];
-    return is_array($f) ? array_values($f) : [];
+    if (!is_array($f)) return [];
+    // Panelde kaydedilmiş filtrelerde sonradan eklenen dilin (ör. ar) etiketi yoksa varsayılan etiket kullanılır
+    $def = [];
+    $base = sl_default_base();
+    foreach ((array)($base['regions']['filters'] ?? []) as $d) $def[(string)$d['k']] = (array)$d['l'];
+    foreach ($f as $i => $x) {
+        if (is_array($x) && isset($def[(string)($x['k'] ?? '')])) {
+            $f[$i]['l'] = (is_array($x['l'] ?? null) ? $x['l'] : []) + $def[(string)$x['k']];
+        }
+    }
+    return array_values($f);
 }
 
 function sl_region_key($haystack) {
@@ -1161,6 +1176,7 @@ function sl_keywords() {
         'en' => ['antalya airport transfer', 'antalya vip transfer', 'antalya private transfer'],
         'de' => ['transfer antalya', 'flughafentransfer antalya', 'privattransfer antalya'],
         'ru' => ['трансфер анталия', 'трансфер из аэропорта анталии', 'vip трансфер анталия'],
+        'ar' => ['نقل من مطار أنطاليا', 'تاكسي مطار أنطاليا', 'نقل خاص في أنطاليا'],
     ];
     foreach ($generic[$lang] ?? $generic['en'] as $k) {
         $out[] = ['t' => $k, 'u' => sl_page_url('destinations')];
@@ -1240,13 +1256,33 @@ function sl_booking_payload() {
         'terms' => $terms,
         'alert' => $alert,
         't' => $i18n,
-        'num' => ['th' => $lang === 'en' ? ',' : ($lang === 'ru' ? ' ' : '.'), 'dp' => $lang === 'en' ? '.' : ','],
+        'num' => ['th' => ($lang === 'en' || $lang === 'ar') ? ',' : ($lang === 'ru' ? ' ' : '.'), 'dp' => ($lang === 'en' || $lang === 'ar') ? '.' : ','],
     ];
 }
 
 /* ------------------------------------------------------------------ */
 /*  Blog                                                               */
 /* ------------------------------------------------------------------ */
+
+/**
+ * Blogu olan diller: yayında en az bir çevirili yazısı olan diller + varsayılan dil.
+ * Çevirisi olmayan dilde (ör. ar) blog listesi menüde, site haritasında ve hreflang'de yer almaz.
+ */
+function sl_blog_langs() {
+    static $out = null;
+    if ($out !== null) return $out;
+    $out = [sl_default_lang_code() => true];
+    try {
+        $rows = getDB()->query("
+            SELECT DISTINCT bpt.language_code
+            FROM blog_post_translations bpt
+            JOIN blog_posts bp ON bp.id = bpt.post_id AND bp.status = 'published'
+            WHERE TRIM(COALESCE(bpt.title, '')) <> ''
+        ")->fetchAll(PDO::FETCH_COLUMN);
+        foreach ($rows as $c) $out[(string)$c] = true;
+    } catch (Exception $e) {}
+    return $out;
+}
 
 function sl_blog_posts($limit = 6) {
     $lang = sl_lang();

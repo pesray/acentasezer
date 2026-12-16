@@ -87,6 +87,16 @@ function sl_review_ago($date, $lang) {
             ];
             if ($unit === 'today') return 'сегодня';
             return $n . ' ' . sl_ru_plural($n, $w[$unit][0], $w[$unit][1], $w[$unit][2]) . ' назад';
+        case 'ar':
+            // Arapça: 1 tekil, 2 ikil, 3-10 çoğul, 11+ tekil (tenvinli)
+            $w = [
+                'day' => ['يوم', 'يومين', 'أيام', 'يومًا'], 'week' => ['أسبوع', 'أسبوعين', 'أسابيع', 'أسبوعًا'],
+                'month' => ['شهر', 'شهرين', 'أشهر', 'شهرًا'], 'year' => ['سنة', 'سنتين', 'سنوات', 'سنة'],
+            ];
+            if ($unit === 'today') return 'اليوم';
+            if ($n === 1) return 'منذ ' . $w[$unit][0];
+            if ($n === 2) return 'منذ ' . $w[$unit][1];
+            return 'منذ ' . $n . ' ' . ($n <= 10 ? $w[$unit][2] : $w[$unit][3]);
         default:
             if ($unit === 'today') return 'today';
             return $n . ' ' . $unit . ($n === 1 ? '' : 's') . ' ago';
@@ -100,13 +110,14 @@ function sl_review_count_label($n, $lang) {
         case 'tr': return $n . ' yorum';
         case 'de': return $n . ' ' . ($n === 1 ? 'Bewertung' : 'Bewertungen');
         case 'ru': return $n . ' ' . sl_ru_plural($n, 'отзыв', 'отзыва', 'отзывов');
+        case 'ar': return $n === 1 ? 'تقييم واحد' : ($n === 2 ? 'تقييمان' : $n . ' ' . (($n % 100 >= 3 && $n % 100 <= 10) ? 'تقييمات' : 'تقييمًا'));
         default:   return $n . ' ' . ($n === 1 ? 'review' : 'reviews');
     }
 }
 
 /** 5 → "5,0" (en: "5.0") */
 function sl_review_score($r, $lang) {
-    return number_format((float)$r, 1, $lang === 'en' ? '.' : ',', '');
+    return number_format((float)$r, 1, ($lang === 'en' || $lang === 'ar') ? '.' : ',', '');
 }
 
 /** Baş harf avatarının rengi (isimden sabit) */

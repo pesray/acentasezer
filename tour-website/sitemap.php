@@ -57,9 +57,13 @@ try {
     $lists = ['destinations' => ['0.9', 'daily'], 'faq' => ['0.6', 'monthly'], 'contact' => ['0.5', 'yearly']];
     if ($hasPosts) $lists['blog'] = ['0.6', 'weekly'];
     if ($hasTours) $lists['tours'] = ['0.6', 'weekly'];
+    $blogLangs = sl_blog_langs();
     foreach ($lists as $key => $cfg) {
         $u = [];
-        foreach ($langCodes as $l) $u[$l] = langUrl(getPageSlugByKey($key, $l), $l);
+        foreach ($langCodes as $l) {
+            if ($key === 'blog' && empty($blogLangs[$l])) continue; // çevirili yazısı olmayan dilde blog listesi yok
+            $u[$l] = langUrl(getPageSlugByKey($key, $l), $l);
+        }
         smNode($u, $u[$xLang] ?? reset($u), $cfg[0], $cfg[1]);
     }
 

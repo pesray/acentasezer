@@ -18,7 +18,7 @@ $slNoel = sl_noel();
 $currentLang = getCurrentLang();
 $languages = getActiveLanguages();
 // Dil düğmeleri sırası: TR, EN, DE, RU, sonra diğerleri
-$slLangOrder = ['tr' => 1, 'en' => 2, 'de' => 3, 'ru' => 4];
+$slLangOrder = ['tr' => 1, 'en' => 2, 'de' => 3, 'ru' => 4, 'ar' => 5];
 $slLangs = $languages;
 usort($slLangs, function ($a, $b) use ($slLangOrder) {
     $x = ($slLangOrder[$a['code']] ?? 9) <=> ($slLangOrder[$b['code']] ?? 9);
@@ -72,10 +72,21 @@ $slGtm = $slOl['gtm'];
 $slGid = $slOl['ga'] !== '' ? $slOl['ga'] : $slOl['aw'];
 $slFont = 'https://fonts.googleapis.com/css2?family=Zilla+Slab:wght@600;700&family=Hanken+Grotesk:wght@400;500;600;700;800';
 if ($currentLang === 'ru') $slFont .= '&family=Roboto+Slab:wght@600;700&family=Manrope:wght@400;500;600;700;800';
+if ($currentLang === 'ar') $slFont .= '&family=Noto+Kufi+Arabic:wght@600;700&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700';
 $slFont .= '&display=swap';
+// Sağdan sola diller (Arapça): languages.is_rtl → <html dir="rtl"> + Bootstrap RTL + sunline.css [dir=rtl] kuralları
+$slRtl = false;
+foreach ($languages as $slHL) {
+    if ($slHL['code'] === $currentLang && !empty($slHL['is_rtl'])) $slRtl = true;
+}
+$slUi = [
+    'skip' => ['tr' => 'İçeriğe geç', 'de' => 'Zum Inhalt', 'ru' => 'К содержимому', 'ar' => 'انتقل إلى المحتوى', 'en' => 'Skip to content'],
+    'theme' => ['tr' => 'Açık / koyu tema', 'de' => 'Hell / dunkel', 'ru' => 'Светлая / тёмная тема', 'ar' => 'الوضع الفاتح / الداكن', 'en' => 'Light / dark theme'],
+];
+$slUiT = function ($k) use ($slUi, $currentLang) { return $slUi[$k][$currentLang] ?? $slUi[$k]['en']; };
 ?>
 <!DOCTYPE html>
-<html lang="<?= e($currentLang) ?>"<?= $slNoel ? ' data-noel="' . (int)$slNoel . '"' : '' ?>>
+<html lang="<?= e($currentLang) ?>"<?= $slRtl ? ' dir="rtl"' : '' ?><?= $slNoel ? ' data-noel="' . (int)$slNoel . '"' : '' ?>>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -131,7 +142,7 @@ $slFont .= '&display=swap';
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link href="<?= e($slFont) ?>" rel="stylesheet">
-<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap<?= $slRtl ? '.rtl' : '' ?>.min.css" rel="stylesheet">
 <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
 <link href="<?= ASSETS_URL ?>css/sunline.css?v=<?= SL_ASSET_VER ?>" rel="stylesheet">
 <?= sl_theme_style_tag() ?>
@@ -157,7 +168,7 @@ $slFont .= '&display=swap';
 <?php if ($slGtm !== ''): ?>
 <noscript><iframe src="https://www.googletagmanager.com/ns.html?id=<?= e($slGtm) ?>" height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
 <?php endif; ?>
-<a class="skip" href="#main"><?= $currentLang === 'tr' ? 'İçeriğe geç' : ($currentLang === 'de' ? 'Zum Inhalt' : ($currentLang === 'ru' ? 'К содержимому' : 'Skip to content')) ?></a>
+<a class="skip" href="#main"><?= e($slUiT('skip')) ?></a>
 
 <?php $slPromo = is_array($slGlobal['promo'] ?? null) ? array_filter($slGlobal['promo'], function ($slP) { return trim((string)($slP['t'] ?? '')) !== '' || trim((string)($slP['b'] ?? '')) !== ''; }) : []; ?>
 <?php if ($slPromo): ?>
@@ -183,7 +194,7 @@ $slFont .= '&display=swap';
     $slCurM = sl_currency_dropdown('cur-dd-m d-lg-none ms-auto me-2'); $slCurD = sl_currency_dropdown('d-none d-lg-block'); ?>
     <?= $slCurM ?>
     <?php if ($slShowToggle): ?>
-    <button type="button" class="thm d-lg-none <?= $slCurM !== '' ? '' : 'ms-auto ' ?>me-2" aria-label="<?= $currentLang === 'tr' ? 'Açık / koyu tema' : ($currentLang === 'de' ? 'Hell / dunkel' : ($currentLang === 'ru' ? 'Светлая / тёмная тема' : 'Light / dark theme')) ?>"><i class="bi bi-moon-stars i-moon"></i><i class="bi bi-sun i-sun"></i></button>
+    <button type="button" class="thm d-lg-none <?= $slCurM !== '' ? '' : 'ms-auto ' ?>me-2" aria-label="<?= e($slUiT('theme')) ?>"><i class="bi bi-moon-stars i-moon"></i><i class="bi bi-sun i-sun"></i></button>
     <?php endif; ?>
     <button class="navbar-toggler<?= ($slShowToggle || $slCurM !== '') ? '' : ' ms-auto' ?>" type="button" data-bs-toggle="collapse" data-bs-target="#nv" aria-controls="nv" aria-expanded="false" aria-label="<?= sl_e('menu') ?>"><i class="bi bi-list" style="font-size:1.5rem"></i></button>
     <div class="collapse navbar-collapse" id="nv">
@@ -202,7 +213,7 @@ $slFont .= '&display=swap';
         <?php endif; ?>
         <?= $slCurD ?>
         <?php if ($slShowToggle): ?>
-        <button type="button" class="thm d-none d-lg-inline-flex" aria-label="<?= $currentLang === 'tr' ? 'Açık / koyu tema' : ($currentLang === 'de' ? 'Hell / dunkel' : ($currentLang === 'ru' ? 'Светлая / тёмная тема' : 'Light / dark theme')) ?>"><i class="bi bi-moon-stars i-moon"></i><i class="bi bi-sun i-sun"></i></button>
+        <button type="button" class="thm d-none d-lg-inline-flex" aria-label="<?= e($slUiT('theme')) ?>"><i class="bi bi-moon-stars i-moon"></i><i class="bi bi-sun i-sun"></i></button>
         <?php endif; ?>
         <?php if (trim((string)($slGlobal['cta_label'] ?? '')) !== ''): ?>
         <?php $slCtaUrl = sl_link($slGlobal['cta_url'] ?? '#bolgeler'); /* WhatsApp ise yeni sekmede açılır, site kapanmaz */ ?>

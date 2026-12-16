@@ -523,12 +523,12 @@ function getMenuItems($menuSlug, $parentId = null) {
 // Sayfa ayarı (page_settings) girilmemiş diller için varsayılan liste sayfası adresleri
 function defaultPageSlugs() {
     return [
-        'destinations' => ['tr' => 'transferler', 'en' => 'transfers', 'de' => 'transfers', 'ru' => 'transfery'],
-        'tours'        => ['tr' => 'turlar', 'en' => 'tours', 'de' => 'touren', 'ru' => 'tury'],
-        'blog'         => ['tr' => 'blog', 'en' => 'blog', 'de' => 'blog', 'ru' => 'blog'],
-        'contact'      => ['tr' => 'iletisim', 'en' => 'contact', 'de' => 'kontakt', 'ru' => 'kontakty'],
-        'faq'          => ['tr' => 'sss', 'en' => 'faq', 'de' => 'faq', 'ru' => 'faq'],
-        'gallery'      => ['tr' => 'galeri', 'en' => 'gallery', 'de' => 'galerie', 'ru' => 'galereya'],
+        'destinations' => ['tr' => 'transferler', 'en' => 'transfers', 'de' => 'transfers', 'ru' => 'transfery', 'ar' => 'transfers'],
+        'tours'        => ['tr' => 'turlar', 'en' => 'tours', 'de' => 'touren', 'ru' => 'tury', 'ar' => 'tours'],
+        'blog'         => ['tr' => 'blog', 'en' => 'blog', 'de' => 'blog', 'ru' => 'blog', 'ar' => 'blog'],
+        'contact'      => ['tr' => 'iletisim', 'en' => 'contact', 'de' => 'kontakt', 'ru' => 'kontakty', 'ar' => 'contact'],
+        'faq'          => ['tr' => 'sss', 'en' => 'faq', 'de' => 'faq', 'ru' => 'faq', 'ar' => 'faq'],
+        'gallery'      => ['tr' => 'galeri', 'en' => 'gallery', 'de' => 'galerie', 'ru' => 'galereya', 'ar' => 'gallery'],
     ];
 }
 

@@ -236,6 +236,23 @@ $updT = sl_blog_txt('blog_updated', ['tr' => 'Güncellendi', 'en' => 'Updated', 
 $blogFaq = sl_blog_faq($content);
 // Bu dilde çevirisi olmayan yazı: kopya içerik olmasın diye dizine eklenmez
 if (!$hasT && $lang !== sl_default_lang_code()) $metaRobots = 'noindex, follow';
+// hreflang: yalnız yazının çevirisi olan diller (+ varsayılan dil) — çevirisi olmayan dile (ör. ar) bağlantı verilmez
+$alternateUrls = [];
+try {
+    $altSt = $db->prepare("SELECT language_code, slug, title FROM blog_post_translations WHERE post_id = ?");
+    $altSt->execute([$post['id']]);
+    $altT = [];
+    foreach ($altSt->fetchAll() as $altR) {
+        if (trim((string)$altR['title']) !== '') $altT[$altR['language_code']] = trim((string)$altR['slug']);
+    }
+    foreach (getActiveLanguages() as $altL) {
+        $altC = $altL['code'];
+        if (!isset($altT[$altC]) && $altC !== sl_default_lang_code()) continue;
+        $alternateUrls[$altC] = langUrl(getPageSlugByKey('blog', $altC) . '/' . (($altT[$altC] ?? '') !== '' ? $altT[$altC] : $post['slug']), $altC);
+    }
+} catch (Exception $e) {
+    $alternateUrls = [];
+}
 
 // Blog → satış: yazının bahsettiği bölgenin fiyatı + rezervasyon/WhatsApp (yazının ortası ve sonu)
 $sales = sl_blog_sales($content, $title, $lang);

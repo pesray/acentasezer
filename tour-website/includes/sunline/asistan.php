@@ -67,7 +67,7 @@ function sl_assistant_payload($alts = []) {
     }
 
     // Dil menüsü: TR, EN, DE, RU, sonra diğerleri (header.php ile aynı sıra)
-    $order = ['tr' => 1, 'en' => 2, 'de' => 3, 'ru' => 4];
+    $order = ['tr' => 1, 'en' => 2, 'de' => 3, 'ru' => 4, 'ar' => 5];
     $langs = getActiveLanguages();
     usort($langs, function ($a, $b) use ($order) {
         $x = ($order[$a['code']] ?? 9) <=> ($order[$b['code']] ?? 9);

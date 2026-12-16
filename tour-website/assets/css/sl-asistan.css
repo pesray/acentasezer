@@ -115,3 +115,16 @@
   .sla-panel,.sla-m,.sla-chips,.sla-tip,.sla-fab{transition:none;animation:none}
   .sla-typing span{animation:none}
 }
+
+/* Sağdan sola sayfa (Arapça): balon ve panel sol altta (sitenin WhatsApp düğmesi sağa geçer), mesaj köşeleri aynalı */
+[dir=rtl] .sla-fab,[dir=rtl] .sla-panel{right:auto;left:20px}
+[dir=rtl] .sla-tip{right:auto;left:88px;border-radius:14px 14px 14px 4px}
+[dir=rtl] .sla-tip-t{text-align:right;padding:8px 14px 8px 4px}
+[dir=rtl] .sla-dot{right:auto;left:0}
+[dir=rtl] .sla-lng-m{right:auto;left:0}
+[dir=rtl] .sla-b{border-top-left-radius:16px;border-top-right-radius:6px}
+[dir=rtl] .sla-u{border-top-right-radius:16px;border-top-left-radius:6px}
+[dir=rtl] .sla-c{text-align:right}
+[dir=rtl] .sla-send .bi{display:inline-block;transform:scaleX(-1)}
+@media(max-width:767.98px){[dir=rtl] .sla-fab{right:auto;left:14px}}
+@media(max-width:575.98px){[dir=rtl] .sla-panel,[dir=rtl] .has-mbar .sla-panel{left:8px;right:8px}}

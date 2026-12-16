@@ -124,8 +124,37 @@
       unknown2: 'На этот вопрос лучше ответит наша команда. Напишите нам в WhatsApp.',
       thanks: 'Пожалуйста! Хорошей поездки.', hello: 'Здравствуйте! Чем могу помочь?',
       human: 'Конечно! Наша команда поможет вам в WhatsApp.', wa_price: 'Цена от ассистента'
+    },
+    ar: {
+      asst: 'المساعد', title: 'مساعد {brand}', online: 'متصل الآن', open: 'افتح المساعد', close: 'إغلاق', lang: 'اللغة', send: 'إرسال',
+      tip: 'مرحبًا! هل تريد معرفة سعر النقل؟',
+      hi1: 'مرحبًا! أنا مساعد {brand} لخدمات النقل.',
+      hi2: 'هل تحتاج إلى مساعدة في التخطيط لرحلة النقل؟',
+      yes: 'نعم، من فضلك', no: 'لا، شكرًا',
+      ph: 'اكتب رسالتك…', ph_yn: 'اكتب نعم أو لا', ph_dest: 'اكتب المنطقة (مثال: بيليك)', ph_pax: 'عدد الأشخاص (مثال: 4)', ph_date: 'اكتب التاريخ أو اختره',
+      ask_dest: 'رائع! إلى أي منطقة ستذهب من المطار؟ اختر من الأسفل أو اكتب اسمها.',
+      more: 'مناطق أخرى', dest_many: 'أيٌّ من هذه؟',
+      dest_none: 'لم أجد منطقة باسم "{q}". اختر من القائمة أو راسل فريقنا على واتساب.',
+      ask_pax: 'كم عدد المسافرين؟ (البالغون + الأطفال)', pax_more: 'يرجى كتابة عدد الأشخاص.', pax_bad: 'يرجى كتابة عدد الأشخاص بالأرقام (مثال: 4).',
+      ask_trip: 'ذهاب فقط أم ذهاب وعودة؟', rt: 'ذهاب وعودة', ow: 'ذهاب فقط',
+      ask_date: 'ما تاريخ النقل؟', date_ok: 'تم', date_unknown: 'لم يتحدد بعد', date_bad: 'يرجى اختيار تاريخ من اليوم فصاعدًا.',
+      quote: 'إليك السعر:', q_route: 'المسار', q_pax: 'الأشخاص', q_trip: 'الرحلة', q_date: 'التاريخ', q_veh: 'السيارة', q_price: 'السعر',
+      cap: 'السعة القصوى: {n}', ppl1: 'شخص واحد', ppl2: 'شخصان', ppl: '{n} أشخاص', ppl11: '{n} شخصًا',
+      wa_cta: 'فريقنا متواجد على واتساب للحجز والإجابة عن أسئلتك. تُضاف بياناتك إلى الرسالة تلقائيًا.',
+      wa_btn: 'تابع عبر واتساب', book: 'احجز عبر الإنترنت', restart: 'ابدأ من جديد',
+      too_many: 'لعدد {n} من الأشخاص سنرتب لك سيارة مناسبة وسعرًا خاصًا. راسل فريقنا على واتساب.',
+      no_price: 'سيرسل لك فريقنا سعر هذه المنطقة عبر واتساب فورًا.',
+      no_reply: 'لا مشكلة! أنا هنا إذا كان لديك أي سؤال. يمكنني مساعدتك في:',
+      m_price: 'اعرف السعر', m_faq: 'الأسئلة الشائعة', m_wa: 'راسلنا على واتساب',
+      faq_pick: 'ما الذي تود معرفته؟', more_q: 'هل يمكنني مساعدتك في شيء آخر؟',
+      unknown: 'عذرًا، لم أفهم ذلك تمامًا. اختر من الخيارات أدناه أو أعد صياغة سؤالك.',
+      unknown2: 'فريقنا هو الأقدر على الإجابة عن هذا. يمكنك مراسلتهم على واتساب الآن.',
+      thanks: 'على الرحب والسعة! رحلة سعيدة.', hello: 'مرحبًا! كيف يمكنني مساعدتك؟',
+      human: 'بالتأكيد! سيساعدك فريقنا عبر واتساب.', wa_price: 'السعر من المساعد'
     }
   };
+  // Sayfa sağdan sola mı (Arapça): güzergâh oku ters yönde yazılır
+  var RTL = String(doc.documentElement.getAttribute('dir') || '').toLowerCase() === 'rtl';
   var LANG = DICT[A.lang] ? A.lang : 'en';
   var D = DICT[LANG];
   var ST = A.t || {};
@@ -137,15 +166,21 @@
 
   /* --- Anahtar kelimeler (normalize edilmiş: küçük harf, aksansız; "ı" → "i") --- */
   var KW = {
-    yes: ['evet', 'olur', 'tamam', 'isterim', 'var', 'yes', 'yeah', 'yep', 'sure', 'ok', 'okay', 'please', 'ja', 'gerne', 'jawohl', 'да', 'конечно', 'ага', 'хорошо'],
-    no: ['hayir', 'yok', 'gerek yok', 'istemiyorum', 'no', 'nope', 'not now', 'nein', 'nicht', 'нет', 'не надо', 'не нужно'],
-    human: ['whatsapp', 'vatsap', 'canli', 'temsilci', 'yetkili', 'insan', 'operator', 'agent', 'human', 'someone', 'mensch', 'mitarbeiter', 'оператор', 'менеджер', 'человек', 'живой', 'ватсап', 'вотсап'],
-    price: ['fiyat', 'ucret', 'ne kadar', 'kac para', 'kaca', 'price', 'cost', 'how much', 'quote', 'fare', 'preis', 'kosten', 'kostet', 'wie viel', 'wieviel', 'цен', 'стоимост', 'сколько'],
-    book: ['rezervasyon', 'rezerve', 'book', 'reserv', 'buchen', 'buchung', 'брон', 'заброн'],
-    thanks: ['tesekkur', 'sagol', 'sag ol', 'eyvallah', 'thank', 'thx', 'danke', 'спасибо', 'благодар'],
-    hello: ['merhaba', 'selam', 'slm', 'iyi gunler', 'hello', 'hi', 'hey', 'good morning', 'hallo', 'guten tag', 'moin', 'привет', 'здравствуй', 'добрый'],
-    rt: ['gidis donus', 'gidis ve donus', 'donuslu', 'cift yon', 'round', 'return', 'both ways', 'hin und zuruck', 'hin und ruck', 'ruckfahrt', 'туда и обратно', 'обратно'],
-    ow: ['tek yon', 'tek', 'one way', 'oneway', 'single', 'einfach', 'nur hin', 'одну сторону', 'в одну']
+    yes: ['evet', 'olur', 'tamam', 'isterim', 'var', 'yes', 'yeah', 'yep', 'sure', 'ok', 'okay', 'please', 'ja', 'gerne', 'jawohl', 'да', 'конечно', 'ага', 'хорошо',
+      'نعم', 'أكيد', 'تمام', 'حسنا', 'موافق', 'ايوه', 'ايوا', 'طيب', 'بالتأكيد'],
+    no: ['hayir', 'yok', 'gerek yok', 'istemiyorum', 'no', 'nope', 'not now', 'nein', 'nicht', 'нет', 'не надо', 'не нужно',
+      'لا شكرا', 'لا أريد', 'ليس الآن', 'لاحقا'],
+    human: ['whatsapp', 'vatsap', 'canli', 'temsilci', 'yetkili', 'insan', 'operator', 'agent', 'human', 'someone', 'mensch', 'mitarbeiter', 'оператор', 'менеджер', 'человек', 'живой', 'ватсап', 'вотсап',
+      'واتساب', 'واتس', 'وتساب', 'موظف', 'شخص حقيقي', 'إنسان', 'خدمة العملاء', 'مندوب', 'تواصل'],
+    price: ['fiyat', 'ucret', 'ne kadar', 'kac para', 'kaca', 'price', 'cost', 'how much', 'quote', 'fare', 'preis', 'kosten', 'kostet', 'wie viel', 'wieviel', 'цен', 'стоимост', 'сколько',
+      'سعر', 'السعر', 'أسعار', 'الأسعار', 'بكم', 'كم سعر', 'كم السعر', 'تكلفة', 'التكلفة', 'كم تكلف', 'كم يكلف', 'كم الثمن'],
+    book: ['rezervasyon', 'rezerve', 'book', 'reserv', 'buchen', 'buchung', 'брон', 'заброн', 'حجز', 'احجز', 'الحجز'],
+    thanks: ['tesekkur', 'sagol', 'sag ol', 'eyvallah', 'thank', 'thx', 'danke', 'спасибо', 'благодар', 'شكرا', 'مشكور', 'تسلم', 'يعطيك العافية'],
+    hello: ['merhaba', 'selam', 'slm', 'iyi gunler', 'hello', 'hi', 'hey', 'good morning', 'hallo', 'guten tag', 'moin', 'привет', 'здравствуй', 'добрый',
+      'مرحبا', 'السلام عليكم', 'سلام', 'أهلا', 'هلا', 'صباح الخير', 'مساء الخير'],
+    rt: ['gidis donus', 'gidis ve donus', 'donuslu', 'cift yon', 'round', 'return', 'both ways', 'hin und zuruck', 'hin und ruck', 'ruckfahrt', 'туда и обратно', 'обратно',
+      'ذهاب وعودة', 'ذهاب وإياب', 'ذهابا وإيابا', 'مع العودة', 'عودة', 'رجوع'],
+    ow: ['tek yon', 'tek', 'one way', 'oneway', 'single', 'einfach', 'nur hin', 'одну сторону', 'в одну', 'ذهاب فقط', 'اتجاه واحد', 'باتجاه واحد', 'ذهاب']
   };
   // Bölge ararken / SSS eşleştirirken anlamsız sayılan kelimeler
   var STOP = ('bir ve ile icin mi mu ne nasil var yok da de ben biz siz sizin benim bu su olur olarak gibi kadar daha cok en ya veya ki ise acaba lutfen merhaba '
@@ -153,16 +188,26 @@
     + 'the and or is are do does can could we you my our your to of in on at for with what how if it be will there any me please hello from '
     + 'airport hotel area transfers '
     + 'der die das und oder ist sind ich wir sie mein meine ihr ihre zu von im am auf fur mit was wie wenn es gibt ein eine einen bitte hallo kann konnen flughafen nach '
-    + 'и или в на с по для как что я мы вы мой мои ваш это есть ли не а у к о пожалуйста можно аэропорт аэропорта отель трансфер')
+    + 'и или в на с по для как что я мы вы мой мои ваш это есть ли не а у к о пожалуйста можно аэропорт аэропорта отель трансфер '
+    + 'من إلى الى في على عن مع هل ما ماذا كيف كم أنا نحن أنتم هذا هذه أو لو سمحت فضلك مرحبا نقل النقل توصيل التوصيل مطار المطار أنطاليا فندق الفندق منطقة المنطقة عندي لدي أريد ممكن يوجد هناك')
     .split(' ');
 
   /* ------------------------------------------------------------------
    * Yardımcılar
    * ------------------------------------------------------------------ */
+  // Arapça-Hint ve Farsça rakamlar → 0-9 (ör. "٤" → "4")
+  function latinDigits(s) {
+    return String(s == null ? '' : s).replace(/[\u0660-\u0669]/g, function (c) { return String(c.charCodeAt(0) - 0x0660); })
+      .replace(/[\u06F0-\u06F9]/g, function (c) { return String(c.charCodeAt(0) - 0x06F0); });
+  }
   function norm(s) {
     s = String(s == null ? '' : s).toLowerCase().replace(/ı/g, 'i').replace(/ß/g, 'ss').replace(/ё/g, 'е');
+    // Arapça: harekeler ve uzatma çizgisi silinir; elif / ye / te-merbuta / hemzeli harf biçimleri birleştirilir
+    s = latinDigits(s).replace(/[\u064B-\u065F\u0670\u0640]/g, '')
+      .replace(/[\u0622\u0623\u0625\u0671]/g, '\u0627').replace(/\u0649/g, '\u064A').replace(/\u0629/g, '\u0647')
+      .replace(/\u0624/g, '\u0648').replace(/\u0626/g, '\u064A');
     try { s = s.normalize('NFD').replace(/[̀-ͯ]/g, ''); } catch (e) {}
-    return s.replace(/[^a-z0-9Ѐ-ӿ]+/g, ' ').replace(/\s+/g, ' ').trim();
+    return s.replace(/[^a-z0-9Ѐ-ӿ\u0621-\u064A]+/g, ' ').replace(/\s+/g, ' ').trim();
   }
   // Anahtar kelimeler ve durak kelimeleri de aynı biçime getirilir (ör. Rusça "й" → "и")
   Object.keys(KW).forEach(function (k) { KW[k] = KW[k].map(norm); });
@@ -237,7 +282,12 @@
     if (!n) return '';
     return 'https://wa.me/' + n + (text ? '?text=' + encodeURIComponent(text) : '');
   }
-  function ppl(n) { return n === 1 ? T('ppl1') : T('ppl', { n: n }); }
+  function ppl(n) {
+    if (n === 1) return T('ppl1');
+    if (n === 2 && D.ppl2) return T('ppl2'); // Arapça ikil
+    if (n > 10 && D.ppl11) return T('ppl11', { n: n }); // Arapça 11+
+    return T('ppl', { n: n });
+  }
 
   /* ------------------------------------------------------------------
    * Arayüz
@@ -289,7 +339,7 @@
     }
     av.appendChild(el('i', 'sla-dot'));
     var ttl = el('div', 'sla-ttl');
-    var b = el('b', '', (A.brand || 'Sunline') + ' ' + T('asst'));
+    var b = el('b', '', D.title ? T('title', { brand: A.brand || 'Sunline' }) : (A.brand || 'Sunline') + ' ' + T('asst'));
     b.id = 'slaTitle';
     ttl.appendChild(b);
     ttl.appendChild(el('small', '', T('online')));
@@ -660,7 +710,7 @@
   }
   function routeText() {
     var ap = ST.airport || 'AYT';
-    return ap + (st.trip === 'rt' ? ' ⇄ ' : ' → ') + place(st.d);
+    return ap + (st.trip === 'rt' ? ' ⇄ ' : (RTL ? ' ← ' : ' → ')) + place(st.d);
   }
   function waSummary(best) {
     var lines = [ST.wa_hello || ''];
@@ -775,6 +825,7 @@
     handleText(text);
   }
   function handleText(text) {
+    text = latinDigits(text);
     var nt = norm(text);
     var step = st.step;
 
@@ -794,7 +845,7 @@
       }
     }
     if (step === 'start') {
-      if (has(nt, KW.no) && !has(nt, KW.price)) { onNo(); return; }
+      if ((has(nt, KW.no) || nt === 'لا') && !has(nt, KW.price)) { onNo(); return; } // Arapça "لا" (hayır) yalnız tek kelimeyse
       if (has(nt, KW.yes)) { askDest(); return; }
     }
 

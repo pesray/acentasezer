@@ -16,7 +16,7 @@
     en: 'Merry Christmas & Happy New Year',
     de: 'Frohe Weihnachten & guten Rutsch',
     ru: 'С Новым годом и Рождеством!',
-    ar: 'Happy New Year'
+    ar: 'سنة جديدة سعيدة'
   };
 
   function el(tag, cls, html) {

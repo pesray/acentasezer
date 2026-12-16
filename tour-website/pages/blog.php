@@ -15,6 +15,13 @@ $url = sl_page_url('blog');
 $seoTitle = $title . ' · ' . getSetting('site_name', 'Sunline VIP Transfer');
 $metaDescription = sl_t('seo_home_d');
 $canonicalUrl = $url;
+// hreflang: yalnız blogu olan diller (çevirili yazısı olmayan dile, ör. ar, bağlantı verilmez); bu dilde yazı yoksa dizine eklenmez
+$slBlogLangs = sl_blog_langs();
+$alternateUrls = [];
+foreach (getActiveLanguages() as $slAl) {
+    if (!empty($slBlogLangs[$slAl['code']])) $alternateUrls[$slAl['code']] = langUrl(getPageSlugByKey('blog', $slAl['code']), $slAl['code']);
+}
+if (empty($slBlogLangs[sl_lang()])) $metaRobots = 'noindex, follow';
 $bodyClass = 'sl-blog';
 $pageSchema = [getBreadcrumbSchema([['name' => $title, 'url' => $url]])];
 

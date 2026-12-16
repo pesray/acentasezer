@@ -64,7 +64,8 @@ function getOrganizationSchema() {
             'closes' => '23:59',
         ],
         'areaServed' => $areas,
-        'knowsLanguage' => ['tr', 'en', 'de', 'ru'],
+        // Sitede açık diller (Arapça yalnız açıksa listelenir; sıra sabit)
+        'knowsLanguage' => array_values(array_intersect(['tr', 'en', 'de', 'ru', 'ar'], array_column(getActiveLanguages(), 'code'))),
     ];
     if ($phone !== '') $schema['telephone'] = $phone;
     if ($email !== '') $schema['email'] = $email;
