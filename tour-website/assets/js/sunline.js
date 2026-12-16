@@ -69,6 +69,28 @@
   if (root.getAttribute('data-theme')) syncThemeColor(root.getAttribute('data-theme'));
 
   /* ------------------------------------------------------------------
+   * Para birimi seçici (üst menü): seçim "sl_cur" çerezine yazılır, sayfa
+   * o para biriminin fiyatlarıyla yeniden açılır (fiyatlar sunucuda seçilir)
+   * ------------------------------------------------------------------ */
+  doc.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-sl-cur]');
+    if (!b) return;
+    e.preventDefault();
+    var c = String(b.getAttribute('data-sl-cur') || '').toUpperCase();
+    if (!/^[A-Z]{3}$/.test(c) || c === (SL.vcur || SL.cur)) return;
+    doc.cookie = 'sl_cur=' + c + '; path=/; max-age=31536000; SameSite=Lax' + (location.protocol === 'https:' ? '; Secure' : '');
+    location.reload();
+  });
+  // Telefon: para birimi listesi açılırken açık hamburger menü kapanır (liste başlığın hemen altında açılsın)
+  doc.addEventListener('show.bs.dropdown', function (e) {
+    if (!e.target || !e.target.closest || !e.target.closest('.cur-dd-m')) return;
+    var nv = doc.getElementById('nv');
+    if (nv && nv.classList.contains('show') && window.bootstrap && window.bootstrap.Collapse) {
+      window.bootstrap.Collapse.getOrCreateInstance(nv, { toggle: false }).hide();
+    }
+  });
+
+  /* ------------------------------------------------------------------
    * Duyuru şeridi
    * ------------------------------------------------------------------ */
   var promo = $('#promo');
@@ -218,7 +240,8 @@
     if (!S.v) return curDisp();
     var list = payCurs(S.v);
     if (list.indexOf(S.pay) < 0) {
-      S.pay = list.indexOf(SL.cur) >= 0 ? SL.cur : (list.indexOf(curDisp()) >= 0 ? curDisp() : (list[0] || curDisp()));
+      // Önce ziyaretçinin üst menüden seçtiği para birimi (SL.vcur), sonra varsayılan
+      S.pay = SL.vcur && list.indexOf(SL.vcur) >= 0 ? SL.vcur : (list.indexOf(SL.cur) >= 0 ? SL.cur : (list.indexOf(curDisp()) >= 0 ? curDisp() : (list[0] || curDisp())));
     }
     return S.pay;
   }

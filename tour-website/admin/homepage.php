@@ -138,6 +138,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $homepage) {
                     'seat_fee' => $feeMap($b['seat_fee'] ?? []),
                     'booster_fee' => $feeMap($b['booster_fee'] ?? []),
                     'noel' => !empty($b['noel']) ? 1 : 0, // Noel / yılbaşı teması (includes/sunline/noel.php)
+                    'assistant' => !empty($b['assistant']) ? 1 : 0, // Site asistanı (includes/sunline/asistan.php)
                 ];
             } elseif ($type === 'hero') {
                 $mz = [];
@@ -568,6 +569,27 @@ input:checked+.toggle-slider:before{transform:translateX(20px)}
     </div>
   </div></div>
 
+  <?php /* ============================ SİTE ASİSTANI (Sezer, 2026-12-16) ============================ */ ?>
+  <?php $asOn = !empty($G['assistant']); $asWa = sl_whatsapp_number() !== ''; ?>
+  <?= hp_card_open('asistan', 'bi-chat-dots', '#0b5d50', 'Site Asistanı (sohbet balonu)', ($asOn ? 'AÇIK' : 'Kapalı') . ' · sağdaki düğmeyle aç / kapat, sonra Tümünü Kaydet', 'base[global][assistant]', $asOn) ?>
+    <div class="row g-3 align-items-center">
+      <div class="col-lg-8">
+        <p class="mb-2">Sitenin sağ altında açılır / kapanır bir sohbet balonu. Ziyaretçiye sayfanın dilinde (TR / EN / DE / RU) yazar:</p>
+        <ul class="small mb-2">
+          <li>Transfer için yardım ister mi diye sorar; bölge → kişi sayısı → tek yön / gidiş-dönüş → tarih sorar</li>
+          <li>Yolcu sayısına uyan en uygun aracın fiyatını gösterir (sitedeki fiyatlar, ziyaretçinin seçtiği para biriminde)</li>
+          <li>Sonra <b>WhatsApp'tan devam et</b> (bilgiler mesaja kendiliğinden yazılır) ya da <b>Online rezervasyon</b> seçeneği sunar</li>
+          <li>Sorulara <b>SSS</b> bölümündeki cevaplarla yanıt verir; anlamadığı soruda WhatsApp'a yönlendirir</li>
+        </ul>
+        <div class="hp-note">Yapay zekâ değildir, kendi cevap uydurmaz; ziyaretçinin yazdıkları hiçbir yere gönderilmez. Rezervasyon penceresi değişmez.</div>
+      </div>
+      <div class="col-lg-4">
+        <div class="alert <?= $asOn ? 'alert-success' : 'alert-secondary' ?> small mb-2"><i class="bi bi-<?= $asOn ? 'check-circle' : 'pause-circle' ?> me-1"></i>Şu an: <b><?= $asOn ? 'AÇIK — sitede görünüyor' : 'Kapalı' ?></b></div>
+        <?php if (!$asWa): ?><div class="alert alert-warning small mb-0"><i class="bi bi-exclamation-triangle me-1"></i>WhatsApp numarası girilmemiş; asistan numara girilene kadar görünmez (Genel Ayarlar › WhatsApp).</div><?php endif; ?>
+      </div>
+    </div>
+  </div></div>
+
   <?php /* ============================ GENEL ============================ */ ?>
   <?= hp_card_open('genel', 'bi-sliders', '#0ea5e9', 'Genel Ayarlar', 'Kampanya (üstü çizili fiyat) · WhatsApp · menü · duyuru şeridi · footer') ?>
     <div class="row g-3">
@@ -623,22 +645,22 @@ input:checked+.toggle-slider:before{transform:translateX(20px)}
   <?= hp_card_open('odeme', 'bi-cash-coin', '#16a34a', 'Para Birimi & Ekstralar', 'Sitede listelenen fiyat (' . $defCur . ') · araçta nakit ödeme seçenekleri · çocuk koltuğu / yükseltici ücreti') ?>
     <div class="row g-3">
       <div class="col-lg-5">
-        <label class="form-label-sm" for="curSel">Sitede listelenen para birimi (tüm dillerde)</label>
+        <label class="form-label-sm" for="curSel">Sitenin varsayılan para birimi (tüm dillerde)</label>
         <select class="form-select" id="curSel" name="base[global][currency]">
           <?php foreach ($curList as $c): ?>
           <option value="<?= e($c) ?>" <?= $c === $defCur ? 'selected' : '' ?>><?= e($c . ' ' . sl_currency_symbol($c)) ?> — <?= isset($curStats[$c]) ? (int)$curStats[$c] . ' transferde fiyat var' : 'fiyat girilmemiş' ?></option>
           <?php endforeach; ?>
         </select>
-        <div class="hp-note mt-1">Kartlar, bölge sayfaları ve rezervasyon her dilde bu para biriminde gösterilir. Fiyatlar <b>Tur Yönetimi › Transferler</b> ekranında (hangi dil sekmesinde olursa olsun) bu para birimi seçilerek girilen fiyatlardır. Bir transferde bu para biriminde fiyat yoksa sırasıyla EUR, USD, GBP, TRY fiyatı gösterilir.</div>
+        <div class="hp-note mt-1">Kartlar, bölge sayfaları ve rezervasyon her dilde önce bu para biriminde gösterilir. Ziyaretçi üst menüdeki para birimi düğmesinden sağdaki <b>işaretli</b> para birimlerinden birini seçerse site o para biriminin fiyatlarıyla açılır (seçim tarayıcısında hatırlanır). Fiyatlar <b>Tur Yönetimi › Transferler</b> ekranında (hangi dil sekmesinde olursa olsun) bu para birimi seçilerek girilen fiyatlardır. Bir transferde bu para biriminde fiyat yoksa sırasıyla EUR, USD, GBP, TRY fiyatı gösterilir.</div>
       </div>
       <div class="col-lg-7">
-        <span class="form-label-sm">Onay adımında "araçta nakit" ödeme seçenekleri</span>
+        <span class="form-label-sm">Üst menüdeki para birimi seçenekleri + onay adımında "araçta nakit" ödeme seçenekleri</span>
         <div class="d-flex flex-wrap gap-2">
           <?php foreach ($curList as $c): ?>
           <label class="cur-chk"><input class="form-check-input m-0" type="checkbox" name="base[global][pay_currencies][]" value="<?= e($c) ?>" <?= in_array($c, $payList, true) ? 'checked' : '' ?>><?= e($c . ' ' . sl_currency_symbol($c)) ?><?php if ($c === $defCur): ?><small>varsayılan</small><?php endif; ?></label>
           <?php endforeach; ?>
         </div>
-        <div class="hp-note mt-1">Müşterinin karşısına son adımda varsayılan para birimi <b>seçili</b> gelir; işaretli diğerleri seçenek olarak çıkar (yalnız o araç için Transferler ekranında fiyatı girilmiş olanlar). Rezervasyon, seçilen para birimi ve o para birimindeki fiyatla kaydedilir. Varsayılan para birimi her zaman seçenektir.</div>
+        <div class="hp-note mt-1">Müşterinin karşısına son adımda üst menüden seçtiği para birimi (seçmediyse varsayılan) <b>seçili</b> gelir; işaretli diğerleri seçenek olarak çıkar (yalnız o araç için Transferler ekranında fiyatı girilmiş olanlar). Rezervasyon, seçilen para birimi ve o para birimindeki fiyatla kaydedilir. Varsayılan para birimi her zaman seçenektir.</div>
       </div>
     </div>
 

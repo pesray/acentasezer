@@ -114,6 +114,10 @@ $slOlF = sl_olcum();
 <script src="<?= ASSETS_URL ?>js/sl-olcum.js?v=<?= SL_ASSET_VER ?>" defer></script>
 <?php endif; ?>
 <?php if (isset($extraJs)) echo $extraJs; ?>
+<?php require_once INCLUDES_PATH . 'sunline/asistan.php'; if (sl_assistant_on()): /* Site asistanı — panelden açılır / kapanır */ ?>
+<script>window.SLA=<?= sl_json(sl_assistant_payload(isset($slAlts) && is_array($slAlts) ? $slAlts : [])) ?>;</script>
+<script src="<?= ASSETS_URL ?>js/sl-asistan.js?v=<?= SL_ASSET_VER ?>" defer></script>
+<?php endif; ?>
 <?php
 require_once INCLUDES_PATH . 'schema.php';
 echo renderSchema(getOrganizationSchema());

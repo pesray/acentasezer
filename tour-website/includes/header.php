@@ -179,10 +179,13 @@ $slFont .= '&display=swap';
       <img class="lg-d" src="<?= e($slLogo['dark']) ?>" alt="<?= e($siteName) ?> Antalya" width="129" height="52">
     </a>
     <?php $slShowToggle = $slTheme['mode'] === 'auto' && $slTheme['toggle']; ?>
+    <?php /* Para birimi düğmesi (Sezer 2026-12-16): gece modu düğmesinin yanında, aynı ölçüde; liste = panelde işaretli ödeme para birimleri, seçim çerezde (assets/js/sunline.js) */
+    $slCurM = sl_currency_dropdown('cur-dd-m d-lg-none ms-auto me-2'); $slCurD = sl_currency_dropdown('d-none d-lg-block'); ?>
+    <?= $slCurM ?>
     <?php if ($slShowToggle): ?>
-    <button type="button" class="thm d-lg-none ms-auto me-2" aria-label="<?= $currentLang === 'tr' ? 'Açık / koyu tema' : ($currentLang === 'de' ? 'Hell / dunkel' : ($currentLang === 'ru' ? 'Светлая / тёмная тема' : 'Light / dark theme')) ?>"><i class="bi bi-moon-stars i-moon"></i><i class="bi bi-sun i-sun"></i></button>
+    <button type="button" class="thm d-lg-none <?= $slCurM !== '' ? '' : 'ms-auto ' ?>me-2" aria-label="<?= $currentLang === 'tr' ? 'Açık / koyu tema' : ($currentLang === 'de' ? 'Hell / dunkel' : ($currentLang === 'ru' ? 'Светлая / тёмная тема' : 'Light / dark theme')) ?>"><i class="bi bi-moon-stars i-moon"></i><i class="bi bi-sun i-sun"></i></button>
     <?php endif; ?>
-    <button class="navbar-toggler<?= $slShowToggle ? '' : ' ms-auto' ?>" type="button" data-bs-toggle="collapse" data-bs-target="#nv" aria-controls="nv" aria-expanded="false" aria-label="<?= sl_e('menu') ?>"><i class="bi bi-list" style="font-size:1.5rem"></i></button>
+    <button class="navbar-toggler<?= ($slShowToggle || $slCurM !== '') ? '' : ' ms-auto' ?>" type="button" data-bs-toggle="collapse" data-bs-target="#nv" aria-controls="nv" aria-expanded="false" aria-label="<?= sl_e('menu') ?>"><i class="bi bi-list" style="font-size:1.5rem"></i></button>
     <div class="collapse navbar-collapse" id="nv">
       <ul class="navbar-nav mx-auto">
         <?php foreach ($slNav as $slItem): if (trim((string)($slItem['l'] ?? '')) === '' || !sl_link_visible($slItem['u'] ?? '')) continue; $slHref = sl_link($slItem['u'] ?? ''); if ($slHref === '') continue; ?>
@@ -197,6 +200,7 @@ $slFont .= '&display=swap';
           <?php endforeach; ?>
         </div>
         <?php endif; ?>
+        <?= $slCurD ?>
         <?php if ($slShowToggle): ?>
         <button type="button" class="thm d-none d-lg-inline-flex" aria-label="<?= $currentLang === 'tr' ? 'Açık / koyu tema' : ($currentLang === 'de' ? 'Hell / dunkel' : ($currentLang === 'ru' ? 'Светлая / тёмная тема' : 'Light / dark theme')) ?>"><i class="bi bi-moon-stars i-moon"></i><i class="bi bi-sun i-sun"></i></button>
         <?php endif; ?>

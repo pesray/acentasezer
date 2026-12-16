@@ -12,7 +12,7 @@
  */
 
 // Not: Bu dosya her zaman require_once ile yüklenmelidir.
-if (!defined('SL_ASSET_VER')) define('SL_ASSET_VER', '1.2.16');
+if (!defined('SL_ASSET_VER')) define('SL_ASSET_VER', '1.2.18');
 
 require_once __DIR__ . '/defaults.php';
 require_once __DIR__ . '/reviews.php';
@@ -652,6 +652,84 @@ function sl_pay_currencies() {
     return array_values(array_unique($out));
 }
 
+/**
+ * Üst menüdeki para birimi seçicisinin listesi (Sezer 2026-12-16): ödeme seçenekleri (panelde işaretli olanlar);
+ * varsayılan başta, sonra EUR, TRY, USD, GBP sırası.
+ */
+function sl_view_currencies() {
+    static $list = null;
+    if ($list !== null) return $list;
+    $def = sl_currency();
+    $order = ['EUR' => 1, 'TRY' => 2, 'USD' => 3, 'GBP' => 4];
+    $list = sl_pay_currencies();
+    usort($list, function ($a, $b) use ($def, $order) {
+        if ($a === $def) return -1;
+        if ($b === $def) return 1;
+        return ($order[$a] ?? 9) <=> ($order[$b] ?? 9);
+    });
+    return $list;
+}
+
+/**
+ * Ziyaretçinin seçtiği para birimi (çerez "sl_cur", üst menüden). Seçim yoksa / listede değilse varsayılan.
+ * Kartlar, bölge sayfaları ve rezervasyon penceresindeki fiyatlar bu para biriminde gösterilir.
+ * Not: sl_currency() panelin varsayılanıdır; panel ve koltuk ücreti çevirisi onu kullanmaya devam eder.
+ */
+function sl_view_currency() {
+    static $c = null;
+    if ($c !== null) return $c;
+    $c = sl_currency();
+    $ck = strtoupper(trim((string)($_COOKIE['sl_cur'] ?? '')));
+    if ($ck !== '' && in_array($ck, sl_view_currencies(), true)) $c = $ck;
+    return $c;
+}
+
+/** Seçicide gösterilen kısa ad (TRY → TL) */
+function sl_currency_code_label($c) {
+    return $c === 'TRY' ? 'TL' : $c;
+}
+
+/** Para biriminin aktif dildeki adı (seçici menüsü) */
+function sl_currency_name($c) {
+    $names = [
+        'tr' => ['EUR' => 'Euro', 'TRY' => 'Türk Lirası', 'USD' => 'ABD Doları', 'GBP' => 'İngiliz Sterlini'],
+        'en' => ['EUR' => 'Euro', 'TRY' => 'Turkish Lira', 'USD' => 'US Dollar', 'GBP' => 'British Pound'],
+        'de' => ['EUR' => 'Euro', 'TRY' => 'Türkische Lira', 'USD' => 'US-Dollar', 'GBP' => 'Britisches Pfund'],
+        'ru' => ['EUR' => 'Евро', 'TRY' => 'Турецкая лира', 'USD' => 'Доллар США', 'GBP' => 'Фунт стерлингов'],
+    ];
+    $lang = sl_lang();
+    $map = $names[$lang] ?? $names['en'];
+    return $map[$c] ?? $c;
+}
+
+/** "Para birimi" etiketi (aktif dil) */
+function sl_currency_label() {
+    $l = ['tr' => 'Para birimi', 'en' => 'Currency', 'de' => 'Währung', 'ru' => 'Валюта'];
+    return $l[sl_lang()] ?? $l['en'];
+}
+
+/**
+ * Üst menüdeki para birimi düğmesi + menüsü (header.php; gece modu düğmesiyle aynı ölçü: .thm / .cur-btn).
+ * Masaüstü ve telefon için ayrı basılır ($wrapCls ile). Liste tek seçenekliyse boş döner.
+ */
+function sl_currency_dropdown($wrapCls = '') {
+    $list = sl_view_currencies();
+    if (count($list) < 2) return '';
+    $cur = sl_view_currency();
+    $lbl = sl_currency_label() . ': ' . sl_currency_name($cur);
+    $h = '<div class="dropdown cur-dd' . ($wrapCls !== '' ? ' ' . e($wrapCls) : '') . '">';
+    $h .= '<button type="button" class="cur-btn" data-bs-toggle="dropdown" data-bs-display="static" aria-expanded="false" aria-haspopup="true"'
+        . ' aria-label="' . e($lbl) . '" title="' . e($lbl) . '"><span class="cur-sym">' . e(sl_currency_symbol($cur)) . '</span></button>';
+    $h .= '<ul class="dropdown-menu dropdown-menu-end cur-menu">';
+    foreach ($list as $c) {
+        $on = $c === $cur;
+        $h .= '<li><button type="button" class="dropdown-item' . ($on ? ' active' : '') . '" data-sl-cur="' . e($c) . '"' . ($on ? ' aria-current="true"' : '') . '>'
+            . '<span class="cur-sym">' . e(sl_currency_symbol($c)) . '</span><b>' . e(sl_currency_code_label($c)) . '</b><small>' . e(sl_currency_name($c)) . '</small>'
+            . ($on ? '<i class="bi bi-check2 ms-auto"></i>' : '') . '</button></li>';
+    }
+    return $h . '</ul></div>';
+}
+
 /** Çocuk koltuğu / yükseltici ücret ayarları */
 function sl_fees() {
     $g = sl_section('global');
@@ -718,11 +796,12 @@ function sl_dest_price_matrix($destId) {
     return $rows ? sl_currency_matrix($rows) : [];
 }
 
-/** Bölgede gösterilecek para birimi: varsayılan varsa o, yoksa EUR / USD / GBP / TRY sırası */
+/** Bölgede gösterilecek para birimi: ziyaretçinin seçtiği, yoksa varsayılan, yoksa EUR / USD / GBP / TRY sırası */
 function sl_pick_currency($matrix) {
     if (!$matrix) return '';
-    $def = sl_currency();
-    if (!empty($matrix[$def])) return $def;
+    foreach ([sl_view_currency(), sl_currency()] as $c) {
+        if (!empty($matrix[$c])) return $c;
+    }
     foreach (sl_known_currencies() as $c) {
         if (!empty($matrix[$c])) return $c;
     }
@@ -1152,7 +1231,8 @@ function sl_booking_payload() {
         'wa' => sl_whatsapp_number(),
         'disc' => sl_discount_pct(),
         'today' => date('Y-m-d'),
-        'cur' => sl_currency(),
+        'cur' => sl_currency(),       // panel varsayılanı (koltuk ücreti çevirisi; sunucuyla aynı)
+        'vcur' => sl_view_currency(), // ziyaretçinin seçtiği (ödeme adımında seçili gelir)
         'payCurs' => sl_pay_currencies(),
         'fees' => ['free' => $fees['free'], 'perLeg' => $fees['perLeg'], 'seat' => (object)$fees['seat'], 'booster' => (object)$fees['booster']],
         'dests' => $dests,

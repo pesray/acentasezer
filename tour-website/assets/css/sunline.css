@@ -393,8 +393,8 @@ a{color:var(--acc-t,var(--accent));text-decoration:none}a:hover{color:var(--acc-
 .hero .eyebrow{color:var(--accent)}
 .info .eyebrow,.ftr .eyebrow{color:var(--acc-f,var(--accent))}
 .logo .lg-l{display:var(--lg-l,block)}.logo .lg-d{display:var(--lg-d,none)}
-.thm{width:34px;height:34px;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--text);display:inline-flex;align-items:center;justify-content:center;font-size:1rem;padding:0;line-height:1;transition:border-color .2s,color .2s}
-.thm:hover{border-color:var(--accent);color:var(--acc-t,var(--accent))}
+.thm,.cur-btn{width:34px;height:34px;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--text);display:inline-flex;align-items:center;justify-content:center;font-size:1rem;padding:0;line-height:1;transition:border-color .2s,color .2s}
+.thm:hover,.cur-btn:hover,.cur-btn[aria-expanded="true"]{border-color:var(--accent);color:var(--acc-t,var(--accent))}
 .thm .i-moon{display:var(--ico-moon,inline-block)}.thm .i-sun{display:var(--ico-sun,none)}
 .form-check-input:checked{background-color:var(--accent);border-color:var(--accent)}
 ::selection{background:color-mix(in oklab,var(--accent) 40%,transparent)}
@@ -414,7 +414,7 @@ a{color:var(--acc-t,var(--accent));text-decoration:none}a:hover{color:var(--acc-
 @media(max-width:991.98px){
   .lang a{min-height:36px;min-width:42px;display:inline-flex;align-items:center;justify-content:center;font-size:.8rem}
   .hdr .btn-cta.btn-sm{padding:10px 16px;font-size:.95rem}
-  .thm{width:40px;height:40px}
+  .thm,.cur-btn{width:40px;height:40px}
 }
 @media(max-width:575.98px){
   .container{--bs-gutter-x:2rem}
@@ -589,3 +589,15 @@ section[id],header[id],footer[id],.sec[id]{scroll-margin-top:90px}
 @media(max-width:1399.98px){.mz-grid{--mz-c:10}}
 @media(max-width:991.98px){.mz-grid{--mz-c:6}}
 @media(max-width:575.98px){.mz-grid{--mz-c:4}}
+
+/* ===== Para birimi seçici (üst menü, Sezer 2026-12-16) — seçim: assets/js/sunline.js =====
+   Düğme gece modu düğmesiyle aynı ölçü ve çerçeve (.thm,.cur-btn kuralı yukarıda); içinde yalnız simge */
+.cur-btn .cur-sym{font-weight:700;font-size:1.05rem;line-height:1}
+.cur-menu{--accent:var(--acc-c,#FFD700);--bs-dropdown-bg:var(--card);--bs-dropdown-color:var(--ctext);--bs-dropdown-border-color:var(--cline);--bs-dropdown-link-color:var(--ctext);--bs-dropdown-link-hover-color:var(--ctext);--bs-dropdown-link-hover-bg:color-mix(in oklab,var(--ctext) 9%,transparent);--bs-dropdown-link-active-color:var(--ctext);--bs-dropdown-link-active-bg:color-mix(in oklab,var(--accent) 20%,transparent);min-width:230px;padding:6px;border-radius:12px;box-shadow:0 14px 36px rgba(0,0,0,.32)}
+.cur-menu .dropdown-item{display:flex;align-items:center;gap:10px;border-radius:8px;padding:9px 10px;font-size:.9rem}
+.cur-menu .cur-sym{width:18px;text-align:center;color:var(--accent);font-weight:800}
+.cur-menu small{color:var(--cmuted);font-size:.8rem}
+.cur-menu .bi-check2{color:var(--accent)}
+/* Telefon: düğme logonun sağında; menü başlığın altında ekranın sağına yaslanır (dar ekranda taşmasın) */
+.cur-dd-m{position:static}
+.cur-dd-m .cur-menu[data-bs-popper]{right:12px;left:auto;top:100%;margin-top:-2px}

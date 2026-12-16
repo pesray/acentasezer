@@ -1,0 +1,117 @@
+/* =====================================================================
+   Sunline VIP Transfer — site asistanı (sağ alt sohbet balonu)
+   assets/js/sl-asistan.js bu dosyayı kendisi yükler. Panel: Anasayfa & Tema > Site Asistanı
+   Sitenin açık / koyu temasından bağımsız, her zaman açık renkli (WhatsApp benzeri)
+   ===================================================================== */
+
+.sla{--sla-g:#0b5d50;--sla-g2:#0f7564;--sla-bg:#ecf2ef;--sla-t:#1d2b28;--sla-m:#5d6e6a;--sla-line:#d3dfdb;--sla-u:#d9f7d0;--sla-wa:#25D366;font-family:var(--ff,system-ui,-apple-system,"Segoe UI",sans-serif);color:var(--sla-t)}
+.sla *{box-sizing:border-box}
+
+/* Açma düğmesi */
+.sla-fab{position:fixed;right:20px;bottom:calc(20px + env(safe-area-inset-bottom,0px));z-index:1041;width:58px;height:58px;border-radius:50%;border:0;background:var(--sla-g);color:#fff;display:flex;align-items:center;justify-content:center;font-size:1.55rem;box-shadow:0 10px 28px rgba(11,93,80,.45);cursor:pointer;transition:transform .2s,background .2s}
+.sla-fab:hover{background:var(--sla-g2);transform:translateY(-2px)}
+.sla-fab .sla-i-close{display:none;font-size:1.2rem}
+.sla.is-open .sla-fab .sla-i-open{display:none}
+.sla.is-open .sla-fab .sla-i-close{display:inline-block}
+
+/* Karşılama baloncuğu (masaüstü, oturumda bir kez) */
+.sla-tip{position:fixed;right:88px;bottom:calc(30px + env(safe-area-inset-bottom,0px));z-index:1041;display:flex;align-items:center;gap:2px;background:#fff;color:var(--sla-t);border-radius:14px 14px 4px 14px;box-shadow:0 8px 26px rgba(0,0,0,.18);padding:4px 4px 4px 0;max-width:270px;animation:sla-in .3s ease}
+.sla-tip[hidden]{display:none}
+.sla-tip-t{background:none;border:0;color:inherit;font-size:.88rem;font-weight:600;text-align:left;padding:8px 4px 8px 14px;line-height:1.35;cursor:pointer}
+.sla-tip-x{background:none;border:0;color:var(--sla-m);width:28px;height:28px;border-radius:50%;flex-shrink:0;cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:1.1rem}
+.sla-tip-x:hover{background:#eef2f1}
+
+/* Panel */
+.sla-panel{position:fixed;right:20px;bottom:calc(92px + env(safe-area-inset-bottom,0px));z-index:1042;width:370px;height:min(600px,calc(100vh - 120px));height:min(600px,calc(100dvh - 120px));display:flex;flex-direction:column;background:var(--sla-bg);border-radius:22px;overflow:hidden;box-shadow:0 24px 60px rgba(0,0,0,.35);opacity:0;transform:translateY(14px) scale(.97);transform-origin:bottom right;transition:opacity .2s ease,transform .2s ease;pointer-events:none}
+.sla.is-open .sla-panel{opacity:1;transform:none;pointer-events:auto}
+/* Açıkken çerez kutusunun (.ck, 1045) üstünde; rezervasyon penceresinin (1055) altında */
+.sla.is-open .sla-panel,.sla.is-open .sla-fab{z-index:1046}
+.sla-panel[hidden]{display:none}
+
+.sla-hd{display:flex;align-items:center;gap:10px;padding:14px 12px 14px 16px;background:var(--sla-g);color:#fff;flex-shrink:0}
+.sla-av{position:relative;width:42px;height:42px;border-radius:50%;background:#fff;display:flex;align-items:center;justify-content:center;flex-shrink:0;color:var(--sla-g);font-size:1.3rem}
+.sla-av img{width:42px;height:42px;border-radius:50%;object-fit:cover;display:block}
+.sla-dot{position:absolute;right:0;bottom:1px;width:11px;height:11px;border-radius:50%;background:#2fd36b;border:2px solid var(--sla-g)}
+.sla-ttl{flex:1;min-width:0;line-height:1.25}
+.sla-ttl b{display:block;font-size:1rem;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sla-ttl small{font-size:.78rem;opacity:.85}
+.sla-lng{position:relative;flex-shrink:0}
+.sla-lng-b{display:inline-flex;align-items:center;gap:5px;background:rgba(255,255,255,.14);border:0;color:#fff;font-size:.78rem;font-weight:700;padding:7px 10px;border-radius:9px;cursor:pointer;line-height:1}
+.sla-lng-b .bi{font-size:.62rem}
+.sla-lng-b:hover{background:rgba(255,255,255,.24)}
+.sla-lng-m{position:absolute;right:0;top:calc(100% + 6px);list-style:none;margin:0;padding:5px;background:#fff;border-radius:10px;box-shadow:0 10px 28px rgba(0,0,0,.22);min-width:78px;z-index:2}
+.sla-lng-m[hidden]{display:none}
+.sla-lng-m a{display:block;padding:7px 12px;border-radius:7px;color:var(--sla-t);font-size:.85rem;font-weight:700;text-decoration:none}
+.sla-lng-m a:hover{background:#eef2f1;color:var(--sla-t)}
+.sla-lng-m a.on{background:var(--sla-g);color:#fff}
+.sla-x{background:none;border:0;color:#fff;width:36px;height:36px;border-radius:50%;font-size:1.05rem;display:flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0}
+.sla-x:hover{background:rgba(255,255,255,.14)}
+
+/* Mesajlar */
+.sla-log{flex:1;overflow-y:auto;overscroll-behavior:contain;padding:16px 14px 10px;display:flex;flex-direction:column;gap:8px}
+.sla-m{max-width:86%;padding:10px 14px;border-radius:16px;font-size:.92rem;line-height:1.45;white-space:pre-line;overflow-wrap:anywhere;animation:sla-in .22s ease}
+.sla-b{align-self:flex-start;background:#fff;color:var(--sla-t);border-top-left-radius:6px;box-shadow:0 1px 2px rgba(0,0,0,.06)}
+.sla-u{align-self:flex-end;background:var(--sla-u);color:var(--sla-t);border-top-right-radius:6px}
+.sla-typing{display:flex;gap:4px;padding:13px 16px}
+.sla-typing span{width:7px;height:7px;border-radius:50%;background:#9aaba6;animation:sla-dot 1s infinite}
+.sla-typing span:nth-child(2){animation-delay:.15s}
+.sla-typing span:nth-child(3){animation-delay:.3s}
+.sla-sep{height:1px;background:var(--sla-line);margin:6px 0;flex-shrink:0}
+
+/* Seçenek düğmeleri */
+.sla-chips{display:flex;flex-wrap:wrap;gap:8px;padding:4px 0 2px;animation:sla-in .22s ease}
+.sla-c{display:inline-flex;align-items:center;gap:4px;background:#fff;border:1.5px solid var(--sla-line);color:var(--sla-t);font-size:.88rem;font-weight:600;padding:8px 14px;border-radius:999px;cursor:pointer;line-height:1.25;text-align:left;text-decoration:none;transition:border-color .15s,background .15s}
+.sla-c:hover{border-color:var(--sla-g);color:var(--sla-t)}
+.sla-c-p{background:var(--sla-g);border-color:var(--sla-g);color:#fff}
+.sla-c-p:hover{background:var(--sla-g2);border-color:var(--sla-g2);color:#fff}
+.sla-c-wa{background:var(--sla-wa);border-color:var(--sla-wa);color:#fff}
+.sla-c-wa:hover{background:#1ebe5b;border-color:#1ebe5b;color:#fff}
+.sla-date{align-items:center}
+.sla-di{border:1.5px solid var(--sla-line);border-radius:12px;padding:7px 10px;font-size:16px;color:var(--sla-t);background:#fff;min-height:40px;font-family:inherit}
+.sla-di:focus{outline:none;border-color:var(--sla-g)}
+
+/* Fiyat kartı */
+.sla-q{max-width:92%;padding:12px 14px;white-space:normal}
+.sla-q-h{font-weight:700;margin-bottom:6px}
+.sla-q dl{display:grid;grid-template-columns:auto 1fr;gap:3px 12px;margin:0 0 8px;font-size:.86rem}
+.sla-q dt{color:var(--sla-m);font-weight:500}
+.sla-q dd{margin:0;font-weight:600}
+.sla-q-p{display:flex;align-items:baseline;justify-content:space-between;gap:10px;border-top:1px dashed var(--sla-line);padding-top:8px}
+.sla-q-p span{color:var(--sla-m);font-size:.86rem}
+.sla-q-p b{font-size:1.35rem;color:var(--sla-g);font-weight:800}
+.sla-q-n{font-size:.78rem;color:var(--sla-m);margin-top:4px}
+
+/* Yazma alanı */
+.sla-ft{display:flex;align-items:center;gap:8px;padding:10px 12px calc(12px + env(safe-area-inset-bottom,0px));background:#fff;border-top:1px solid var(--sla-line);flex-shrink:0;margin:0}
+.sla-in{flex:1;min-width:0;border:1.5px solid #9fdcb8;border-radius:999px;padding:10px 16px;font-size:16px;color:var(--sla-t);background:#fff;outline:none;font-family:inherit}
+.sla-in:focus{border-color:var(--sla-g);box-shadow:0 0 0 3px rgba(11,93,80,.12)}
+.sla-in::placeholder{color:#8a9894}
+.sla-send{width:44px;height:44px;border-radius:50%;border:0;background:var(--sla-g);color:#fff;display:flex;align-items:center;justify-content:center;font-size:1.05rem;flex-shrink:0;cursor:pointer}
+.sla-send:hover{background:var(--sla-g2)}
+
+.sla button:focus-visible,.sla a:focus-visible,.sla input:focus-visible{outline:2px solid var(--sla-g);outline-offset:2px}
+.sla-hd button:focus-visible,.sla-fab:focus-visible{outline:3px solid #fff;outline-offset:2px;box-shadow:0 0 0 6px var(--sla-g)}
+
+@keyframes sla-in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@keyframes sla-dot{0%,80%,100%{opacity:.35;transform:translateY(0)}40%{opacity:1;transform:translateY(-3px)}}
+
+/* Mobil alt çubuklu sayfalar (bölge / tur detayı): balon çubuğun üstünde */
+@media(max-width:991.98px){
+  .has-mbar .sla-fab{bottom:calc(88px + env(safe-area-inset-bottom,0px))}
+  .has-mbar .sla-panel{bottom:calc(160px + env(safe-area-inset-bottom,0px));height:min(600px,calc(100vh - 190px));height:min(600px,calc(100dvh - 190px))}
+}
+@media(max-width:767.98px){
+  .sla-fab{right:14px;width:54px;height:54px;font-size:1.45rem}
+  .sla-fab{bottom:calc(14px + env(safe-area-inset-bottom,0px))}
+  .has-mbar .sla-fab{bottom:calc(88px + env(safe-area-inset-bottom,0px))}
+}
+/* Telefon: panel neredeyse tam ekran, açıkken balon gizli (kapatma başlıktaki X) */
+@media(max-width:575.98px){
+  .sla-panel,.has-mbar .sla-panel{left:8px;right:8px;width:auto;top:calc(8px + env(safe-area-inset-top,0px));bottom:calc(8px + env(safe-area-inset-bottom,0px));height:auto;border-radius:18px}
+  .sla.is-open .sla-fab{display:none}
+  .sla-m{max-width:90%}
+}
+@media(prefers-reduced-motion:reduce){
+  .sla-panel,.sla-m,.sla-chips,.sla-tip,.sla-fab{transition:none;animation:none}
+  .sla-typing span{animation:none}
+}
