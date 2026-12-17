@@ -120,14 +120,14 @@ if (!function_exists('sl_blog_faq')) {
         return trim(preg_replace('/(^[;\s]+|[;\s]+$)/u', '', $t));
     }
 
-    /** Yazının soru biçimindeki ara başlıklarından (h2/h3, "?" ile biten) SSS listesi — FAQPage şeması için.
+    /** Yazının soru biçimindeki ara başlıklarından (h2/h3, "?" / "？" / Arapça "؟" ile biten) SSS listesi — FAQPage şeması için.
      *  Cevap: başlıktan bir sonraki h2/h3'e kadarki metin, en çok ~900 karakter (cümle sonundan kesilir). */
     function sl_blog_faq($html) {
         $parts = preg_split('/(<h[23][^>]*>.*?<\/h[23]>)/isu', (string)$html, -1, PREG_SPLIT_DELIM_CAPTURE);
         $out = [];
         for ($i = 1, $n = count($parts); $i < $n; $i += 2) {
             $q = sl_blog_plain($parts[$i]);
-            if (!preg_match('/[?？]$/u', $q)) continue;
+            if (!preg_match('/[?？؟]$/u', $q)) continue;
             $a = sl_blog_plain($parts[$i + 1] ?? '');
             if (mb_strlen($a) < 20) continue;
             if (mb_strlen($a) > 900) {
