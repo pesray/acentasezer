@@ -34,11 +34,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $db->prepare($sql)->execute($params);
             } else {
                 if (empty($password)) {
+                    // Şifresiz yeni kullanıcı açılmaz: hata mesajı "kaydedildi" ile ezilmesin, forma geri dön
                     setFlashMessage('error', 'Şifre gereklidir.');
-                } else {
-                    $db->prepare("INSERT INTO users (username, email, full_name, password, role, is_active) VALUES (?, ?, ?, ?, ?, ?)")
-                       ->execute([$username, $email, $fullName, password_hash($password, PASSWORD_DEFAULT), $role, $isActive]);
+                    header('Location: ' . ADMIN_URL . '/users.php?action=add');
+                    exit;
                 }
+                $db->prepare("INSERT INTO users (username, email, full_name, password, role, is_active) VALUES (?, ?, ?, ?, ?, ?)")
+                   ->execute([$username, $email, $fullName, password_hash($password, PASSWORD_DEFAULT), $role, $isActive]);
             }
             setFlashMessage('success', 'Kullanıcı kaydedildi.');
             header('Location: ' . ADMIN_URL . '/users.php');
