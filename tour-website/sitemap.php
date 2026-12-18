@@ -53,7 +53,7 @@ try {
 
     // 2) Liste sayfaları
     $hasTours = (int)$db->query("SELECT COUNT(*) FROM tours WHERE status = 'published'")->fetchColumn() > 0;
-    $hasPosts = (int)$db->query("SELECT COUNT(*) FROM blog_posts WHERE status = 'published'")->fetchColumn() > 0;
+    $hasPosts = (int)$db->query("SELECT COUNT(*) FROM blog_posts WHERE status = 'published' AND " . blogYayindaSql('blog_posts'))->fetchColumn() > 0;
     $lists = ['destinations' => ['0.9', 'daily'], 'faq' => ['0.6', 'monthly'], 'contact' => ['0.5', 'yearly']];
     if ($hasPosts) $lists['blog'] = ['0.6', 'weekly'];
     if ($hasTours) $lists['tours'] = ['0.6', 'weekly'];
@@ -101,7 +101,7 @@ try {
         foreach ($db->query("SELECT post_id, language_code, slug, title FROM blog_post_translations")->fetchAll() as $r) {
             if (trim((string)$r['title']) !== '') $bt[(int)$r['post_id']][$r['language_code']] = trim((string)$r['slug']);
         }
-        foreach ($db->query("SELECT id, slug, updated_at FROM blog_posts WHERE status = 'published'")->fetchAll() as $p) {
+        foreach ($db->query("SELECT id, slug, updated_at FROM blog_posts WHERE status = 'published' AND " . blogYayindaSql('blog_posts'))->fetchAll() as $p) {
             $u = [];
             foreach ($langCodes as $l) {
                 if (!isset($bt[(int)$p['id']][$l]) && $l !== $defLang) continue;

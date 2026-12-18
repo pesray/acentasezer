@@ -272,7 +272,7 @@ function getBlogPosts($limit = 3, $categoryId = null) {
             FROM blog_posts bp
             LEFT JOIN blog_post_translations bpt ON bp.id = bpt.post_id AND bpt.language_code = ?
             LEFT JOIN users u ON bp.author_id = u.id
-            WHERE bp.status = 'published'
+            WHERE bp.status = 'published' AND " . blogYayindaSql() . "
         ";
         $params = [$lang];
         

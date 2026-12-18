@@ -60,7 +60,7 @@ if (!function_exists('sl_blog_sales')) {
                 SELECT bp.content, bpt.content AS t_content
                 FROM blog_posts bp
                 LEFT JOIN blog_post_translations bpt ON bpt.post_id = bp.id AND bpt.language_code = ?
-                WHERE bp.status = 'published'
+                WHERE bp.status = 'published' AND " . blogYayindaSql() . "
             ");
             $st->execute([$lang]);
             $isDef = ($lang === sl_default_lang_code());
@@ -152,7 +152,7 @@ $stmt = $db->prepare("
     FROM blog_posts bp
     LEFT JOIN blog_post_translations bpt ON bp.id = bpt.post_id AND bpt.language_code = ?
     LEFT JOIN users u ON bp.author_id = u.id
-    WHERE (bpt.slug = ? OR bp.slug = ?) AND bp.status = 'published'
+    WHERE (bpt.slug = ? OR bp.slug = ?) AND bp.status = 'published' AND " . blogYayindaSql() . "
     LIMIT 1
 ");
 $stmt->execute([$lang, $slug, $slug]);

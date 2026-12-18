@@ -423,6 +423,17 @@ function e($string) {
     return htmlspecialchars($string, ENT_QUOTES, 'UTF-8');
 }
 
+/**
+ * Blog: yayın zamanı gelmiş yazı koşulu (SQL parçası). published_at ileri tarihli yazı o saate kadar sitede görünmez.
+ * Saat PHP'den gelir (Europe/Istanbul) — MySQL saat dilimine bağlı değil. NULL = eski kayıt, yayında sayılır.
+ * (Sezer, 2026-12-18)
+ */
+if (!function_exists('blogYayindaSql')) {
+    function blogYayindaSql($alias = 'bp') {
+        return '(' . $alias . '.published_at IS NULL OR ' . $alias . ".published_at <= '" . date('Y-m-d H:i:s') . "')";
+    }
+}
+
 // Medya URL'sini oluştur - uploads veya assets klasöründen gelen path'leri otomatik algıla
 function getMediaUrl($path) {
     if (empty($path)) return '';

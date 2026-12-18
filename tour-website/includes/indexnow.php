@@ -61,10 +61,12 @@ function indexnow_urls($type, $id = 0)
         }
 
     } elseif ($type === 'blog') {
-        $st = $db->prepare("SELECT id, slug, status FROM blog_posts WHERE id = ?");
+        $st = $db->prepare("SELECT id, slug, status, published_at FROM blog_posts WHERE id = ?");
         $st->execute([$id]);
         $p = $st->fetch();
+        // Zamanlanmış (ileri tarihli) yazı henüz yayında değil: bildirim gönderilmez (Sezer, 2026-12-18)
         if (!$p || $p['status'] !== 'published') return [];
+        if (!empty($p['published_at']) && $p['published_at'] > date('Y-m-d H:i:s')) return [];
         $st = $db->prepare("SELECT language_code, slug, title FROM blog_post_translations WHERE post_id = ?");
         $st->execute([$id]);
         $tr = [];

@@ -37,10 +37,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         try {
             $db->beginTransaction();
             
-            $publishedAt = $status === 'published' ? date('Y-m-d H:i:s') : null;
-            
+            // Yayın tarihi (Sezer, 2026-12-18): formdaki tarih (zamanlama) → mevcut kayıt → Yayında ise şimdi
+            $publishedAt = null;
+            $publishedInput = trim($_POST['published_at'] ?? '');
+            if ($publishedInput !== '') {
+                foreach (['!Y-m-d\TH:i', '!Y-m-d\TH:i:s'] as $pFmt) {
+                    $pDt = DateTime::createFromFormat($pFmt, $publishedInput);
+                    if ($pDt) { $publishedAt = $pDt->format('Y-m-d H:i:s'); break; }
+                }
+            }
+            if ($publishedAt === null && $id) {
+                $stmt = $db->prepare("SELECT published_at FROM blog_posts WHERE id = ?");
+                $stmt->execute([$id]);
+                $publishedAt = $stmt->fetchColumn() ?: null;
+            }
+            // Yeni yazı Yayında + tarih boş = şimdi; düzenlemede tarihsiz eski kayıt eskisi gibi boş kalır (görünen tarih değişmesin)
+            $publishedAt = $publishedAt ?: ($status === 'published' && !$id ? date('Y-m-d H:i:s') : null);
+
             if ($id) {
-                $stmt = $db->prepare("UPDATE blog_posts SET title = ?, slug = ?, excerpt = ?, content = ?, featured_image = ?, category_id = ?, is_featured = ?, meta_title = ?, meta_description = ?, status = ? WHERE id = ?");
+                $stmt = $db->prepare("UPDATE blog_posts SET title = ?, slug = ?, excerpt = ?, content = ?, featured_image = ?, category_id = ?, is_featured = ?, meta_title = ?, meta_description = ?, status = ?, published_at = ? WHERE id = ?");
                 $stmt->execute([
                     $defaultTitle, $defaultSlug,
                     $translations[$defaultLang['code']]['excerpt'] ?? '',
@@ -48,7 +63,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $featuredImage, $categoryId, $isFeatured,
                     $translations[$defaultLang['code']]['meta_title'] ?? '',
                     $translations[$defaultLang['code']]['meta_description'] ?? '',
-                    $status, $id
+                    $status, $publishedAt, $id
                 ]);
                 $postId = $id;
             } else {
@@ -77,7 +92,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             
             $db->commit();
             require_once INCLUDES_PATH . 'indexnow.php';
-            setFlashMessage('success', ($id ? 'Yazı güncellendi.' : 'Yazı eklendi.') . indexnow_ping('blog', $postId));
+            // Zamanlanmış yazı: o saate kadar yayına girmez, bilgi mesajı (Sezer, 2026-12-18)
+            $zamanlandiMsg = ($status === 'published' && $publishedAt !== null && $publishedAt > date('Y-m-d H:i:s'))
+                ? ' Zamanlandı: ' . date('d.m.Y H:i', strtotime($publishedAt)) . ' — o saatte kendiliğinden yayına girer.'
+                : '';
+            setFlashMessage('success', ($id ? 'Yazı güncellendi.' : 'Yazı eklendi.') . $zamanlandiMsg . indexnow_ping('blog', $postId));
             header('Location: ' . ADMIN_URL . '/blog.php');
             exit;
         } catch (Exception $e) {
@@ -179,6 +198,11 @@ $posts = $db->query("SELECT bp.*, bc.name as category_name, u.full_name as autho
                         </select>
                     </div>
                     <div class="mb-3">
+                        <label class="form-label">Yayın tarihi</label>
+                        <input type="datetime-local" name="published_at" class="form-control" value="<?= !empty($editData['published_at']) ? e(date('Y-m-d\TH:i', strtotime($editData['published_at']))) : '' ?>">
+                        <div class="form-text">Boş = hemen. İleri bir tarih seçip Durum'u Yayında yaparsanız yazı o saatte kendiliğinden yayına girer.</div>
+                    </div>
+                    <div class="mb-3">
                         <label class="form-label">Kategori</label>
                         <select name="category_id" class="form-select">
                             <option value="">Seçiniz</option>
@@ -227,7 +251,11 @@ $posts = $db->query("SELECT bp.*, bc.name as category_name, u.full_name as autho
                     </td>
                     <td><?= e($post['category_name'] ?? '-') ?></td>
                     <td><?= e($post['author_name'] ?? '-') ?></td>
+                    <?php if ($post['status'] === 'published' && !empty($post['published_at']) && $post['published_at'] > date('Y-m-d H:i:s')): ?>
+                    <td><span class="badge bg-info text-dark">Zamanlandı</span><div class="small text-muted"><?= e(date('d.m.Y H:i', strtotime($post['published_at']))) ?></div></td>
+                    <?php else: ?>
                     <td><span class="badge bg-<?= $post['status'] === 'published' ? 'success' : 'secondary' ?>"><?= $post['status'] === 'published' ? 'Yayında' : 'Taslak' ?></span></td>
+                    <?php endif; ?>
                     <td>
                         <a href="?action=edit&id=<?= $post['id'] ?>" class="btn btn-sm btn-outline-primary"><i class="bi bi-pencil"></i></a>
                         <a href="?action=delete&id=<?= $post['id'] ?>&<?= csrfQuery() ?>" class="btn btn-sm btn-outline-danger btn-delete"><i class="bi bi-trash"></i></a>

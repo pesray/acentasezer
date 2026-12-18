@@ -1276,7 +1276,7 @@ function sl_blog_langs() {
         $rows = getDB()->query("
             SELECT DISTINCT bpt.language_code
             FROM blog_post_translations bpt
-            JOIN blog_posts bp ON bp.id = bpt.post_id AND bp.status = 'published'
+            JOIN blog_posts bp ON bp.id = bpt.post_id AND bp.status = 'published' AND " . blogYayindaSql() . "
             WHERE TRIM(COALESCE(bpt.title, '')) <> ''
         ")->fetchAll(PDO::FETCH_COLUMN);
         foreach ($rows as $c) $out[(string)$c] = true;
@@ -1294,7 +1294,7 @@ function sl_blog_posts($limit = 6) {
                    bpt.title AS t_title, bpt.slug AS t_slug, bpt.excerpt AS t_excerpt, bpt.id AS t_id
             FROM blog_posts bp
             LEFT JOIN blog_post_translations bpt ON bpt.post_id = bp.id AND bpt.language_code = ?
-            WHERE bp.status = 'published'
+            WHERE bp.status = 'published' AND " . blogYayindaSql() . "
             ORDER BY COALESCE(bp.published_at, bp.created_at) DESC
             LIMIT " . max(1, (int)$limit) . "
         ");
@@ -1335,7 +1335,7 @@ function sl_dest_guides($d, $limit = 4) {
                    bpt.id AS t_id, bpt.title AS t_title, bpt.slug AS t_slug, bpt.content AS t_content
             FROM blog_posts bp
             LEFT JOIN blog_post_translations bpt ON bpt.post_id = bp.id AND bpt.language_code = ?
-            WHERE bp.status = 'published' AND (bpt.content LIKE ? OR bp.content LIKE ?)
+            WHERE bp.status = 'published' AND " . blogYayindaSql() . " AND (bpt.content LIKE ? OR bp.content LIKE ?)
         ");
         $st->execute([$lang, $like, $like]);
         $blogSlug = getPageSlugByKey('blog', $lang);
