@@ -28,6 +28,13 @@ $lang = sl_lang();
 $seo = sl_dest_seo($d);
 $pp = sl_price_pair($d);
 $vehicles = sl_vehicles();
+// Havalimanı → bölge mesafe + tahmini süre (aralıklı; mesafeler.php, destinations.id bazlı)
+$dist = (require INCLUDES_PATH . 'sunline/mesafeler.php')[$d['id']] ?? null;
+$kmStr = $durStr = '';
+if ($dist) {
+    $kmStr = $dist['km'][0] . '–' . $dist['km'][1] . ' ' . sl_t('km_u');
+    $durStr = $dist['min'][0] . '–' . $dist['min'][1] . ' ' . sl_t('min_u');
+}
 $g = sl_section('global');
 $info = sl_section('info');
 
@@ -40,6 +47,8 @@ usort($rows, function ($a, $b) { return $a['p'] <=> $b['p']; });
 
 $vars = $seo['vars'];
 $vars['vehicles'] = implode(', ', array_map(function ($r) { return $r['v']['name']; }, $rows));
+$vars['km'] = $kmStr;
+$vars['dur'] = $durStr;
 
 // SSS (şablonlar Admin > Çeviriler'den düzenlenebilir)
 $faqs = [];
@@ -47,6 +56,9 @@ for ($i = 1; $i <= 5; $i++) {
     if ($i === 1 && !$pp) continue;
     if ($i === 2 && !$rows) continue;
     $faqs[] = ['q' => sl_t('dfaq_q' . $i, $vars), 'a' => sl_t('dfaq_a' . $i, $vars)];
+}
+if ($dist) {
+    $faqs[] = ['q' => sl_t('dfaq_q6', $vars), 'a' => sl_t('dfaq_a6', $vars)];
 }
 
 // Diğer bölgeler: önce aynı bölge grubu, sonra öne çıkanlar
@@ -102,6 +114,10 @@ if ($d['desc'] !== '') {
 }
 // Bilgi tablosu (SEO + yapay zekâ cevapları için net bilgiler)
 $facts = [[sl_t('route'), sl_t('airport') . ' ⇄ ' . $d['place']]];
+if ($dist) {
+    $facts[] = [sl_t('dist_l'), $kmStr];
+    $facts[] = [sl_t('dur_l'), $durStr];
+}
 if ($d['location'] !== '') $facts[] = [sl_t('loc'), $d['location']];
 if ($rows) $facts[] = [sl_t('vehicles_l'), implode(', ', array_map(function ($r) { return $r['v']['name'] . ' (' . sl_t('cap_pax', ['n' => $r['v']['cap']]) . ')'; }, $rows))];
 if ($pp) $facts[] = [sl_t('price_l'), sl_t('ow') . ' ' . sl_money($pp['ow'], $pp['c']) . ' · ' . sl_t('rt') . ' ' . sl_money($pp['rt'], $pp['c'])];
