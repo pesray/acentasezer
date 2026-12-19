@@ -304,13 +304,20 @@ function rp_kur_gecerli($k) {
     return isset($k['tarih'], $k['kaynak']) && is_string($k['tarih']) && is_string($k['kaynak']);
 }
 /**
- * Güncel kurlar. TCMB en fazla saatte bir sorulur; son alınan kur geçici dosyada saklanır (tüm oturumlar ortak).
- * TCMB cevap vermezse son alınan kur kullanılır ('eski' => true; tarihi sayfada yazar), hiç alınmamışsa null.
- * Başarısız denemeden sonra o oturumda 5 dk yeniden denenmez (her sayfa beklemesin).
+ * Güncel kurlar.
+ * 1) Önce veritabanı (rapor_tcmb_kur): beklenen son bültenin kuru oradaysa TCMB'ye hiç sorulmaz, sayfa beklemez
+ *    (Sezer, 2026-12-19: "Raporlar ilk açılışta 2-3 tıklamada açılıyor" — TCMB 3-10 sn'de cevap veriyordu).
+ *    Tabloyu saatte bir cron/kur_guncelle.php doldurur.
+ * 2) Yoksa (cron çalışmıyor / resmî tatil) eski yol: TCMB en fazla saatte bir sorulur; son alınan kur geçici dosyada
+ *    saklanır (tüm oturumlar ortak) ve tabloya da yazılır. TCMB cevap vermezse son alınan kur kullanılır
+ *    ('eski' => true; tarihi sayfada yazar), hiç alınmamışsa null.
+ *    Başarısız denemeden sonra o oturumda 5 dk yeniden denenmez (her sayfa beklemesin).
  */
 function rp_kurlar() {
     static $kur = false;
     if ($kur !== false) return $kur;
+    $dbKur = rp_kur_db_son();
+    if ($dbKur) return $kur = $dbKur;
     $dosya = rp_kur_dosya();
     $sakli = null;
     if (is_file($dosya)) {
@@ -323,12 +330,111 @@ function rp_kurlar() {
         $yeni = rp_kur_cek(RP_KUR_URL);
         if ($yeni) {
             @file_put_contents($dosya, json_encode(['zaman' => $simdi, 'veri' => $yeni]), LOCK_EX);
+            try { rp_kur_kaydet(getDB(), $yeni); } catch (Throwable $e) { error_log('[rapor kur] ' . $e->getMessage()); }
             unset($_SESSION['rp_kur_deneme']);
             return $kur = $yeni;
         }
         if (session_status() === PHP_SESSION_ACTIVE) $_SESSION['rp_kur_deneme'] = $simdi;
     }
     return $kur = $sakli ? $sakli['veri'] + ['eski' => true] : null;
+}
+
+/**
+ * TCMB'nin şu ana kadar yayınlamış olması beklenen son bülten günü (Y-m-d): iş günü 17:00'den sonra bugün, yoksa
+ * önceki iş günü (bülten 15:30'da çıkar, cron saatte bir alır). Tabloda "yayın yok" (var_mi = 0) yazılı günler
+ * (resmî tatil; cron işaretler) atlanır. Bugün tatilse bilinemez → o akşam eski yol (TCMB'ye sor) çalışır.
+ */
+function rp_kur_beklenen_yayin($db, $simdi = 'now') {
+    $g = new DateTime($simdi);
+    if ((int)$g->format('N') > 5 || (int)$g->format('Hi') < 1700) $g->modify('-1 day');
+    $st = $db->prepare("SELECT yayin_tarihi FROM rapor_tcmb_kur WHERE var_mi = 0 AND yayin_tarihi BETWEEN ? AND ?");
+    $st->execute([(clone $g)->modify('-20 days')->format('Y-m-d'), $g->format('Y-m-d')]);
+    $tatil = array_flip($st->fetchAll(PDO::FETCH_COLUMN));
+    for ($i = 0; $i < 20 && ((int)$g->format('N') >= 6 || isset($tatil[$g->format('Y-m-d')])); $i++) $g->modify('-1 day');
+    return $g->format('Y-m-d');
+}
+
+/**
+ * Veritabanındaki son bültenin kuru — beklenen son bülten ise (yoksa null → rp_kurlar eski yoldan TCMB'ye sorar).
+ * Biçim rp_kur_ayristir ile aynı ('yayin' anahtarı YOK: güncel kur, işin günündeki kurlardan ayrı sayılır).
+ */
+function rp_kur_db_son() {
+    try {
+        $db = getDB();
+        if (!rp_kur_tablo($db)) return null;
+        $s = $db->query("SELECT yayin_tarihi, var_mi, eur, usd, gbp FROM rapor_tcmb_kur WHERE var_mi = 1 ORDER BY yayin_tarihi DESC LIMIT 1")->fetch(PDO::FETCH_ASSOC);
+        if (!$s || (string)$s['yayin_tarihi'] < rp_kur_beklenen_yayin($db)) return null;
+        $k = rp_kur_satirdan($s);
+        unset($k['yayin']);
+        return rp_kur_gecerli($k) ? $k : null;
+    } catch (Throwable $e) {
+        error_log('[rapor kur] ' . $e->getMessage());
+        return null;
+    }
+}
+
+/**
+ * today.xml'den gelen kuru bülten gününe yazar (yayınlanmış kur değişmez: INSERT IGNORE).
+ * Döner: yeni eklenen gün (Y-m-d) ya da ''.
+ */
+function rp_kur_kaydet($db, $k) {
+    if (!rp_kur_gecerli($k) || !preg_match('/^(\d{2})\.(\d{2})\.(\d{4})$/', $k['tarih'], $m)) return '';
+    if (!checkdate((int)$m[2], (int)$m[1], (int)$m[3])) return '';
+    $gun = $m[3] . '-' . $m[2] . '-' . $m[1];
+    if ($gun > date('Y-m-d') || !rp_kur_tablo($db)) return '';
+    $st = $db->prepare("INSERT IGNORE INTO rapor_tcmb_kur (yayin_tarihi, var_mi, eur, usd, gbp, created_at) VALUES (?, 1, ?, ?, ?, ?)");
+    $st->execute([$gun, $k['kur']['EUR'], $k['kur']['USD'], $k['kur']['GBP'], date('Y-m-d H:i:s')]);
+    return $st->rowCount() > 0 ? $gun : '';
+}
+
+/**
+ * cron/kur_guncelle.php (saatte bir): son bülten (today.xml) + son 40 günde tabloda olmayan iş günleri (TCMB arşivi)
+ * yazılır; böylece Raporlar sayfası TCMB'yi beklemez. Bugün eksik sayılmaz (bülten 15:30'da çıkar; öncesinde 404
+ * "yayın yok" diye yazılmasın). Yalnız rapor_tcmb_kur tablosuna yazar.
+ * Döner: günlüğe yazılacak satır ('' = yeni bir şey yok, günlük şişmesin).
+ */
+function rp_kur_cron($db) {
+    if (!rp_kur_tablo($db)) return 'HATA rapor_tcmb_kur tablosu hazırlanamadı';
+    $not = [];
+    $k = rp_kur_cek(RP_KUR_URL);
+    if (!$k) {
+        $not[] = 'HATA TCMB today.xml alınamadı';
+    } else {
+        $g = rp_kur_kaydet($db, $k);
+        if ($g !== '') $not[] = 'yeni bülten ' . $g;
+    }
+    $bugun = date('Y-m-d');
+    $bas = (new DateTime('today'))->modify('-40 days');
+    $st = $db->prepare("SELECT yayin_tarihi FROM rapor_tcmb_kur WHERE yayin_tarihi >= ?");
+    $st->execute([$bas->format('Y-m-d')]);
+    $var = array_flip($st->fetchAll(PDO::FETCH_COLUMN));
+    $eksik = [];
+    for ($g = clone $bas; $g->format('Y-m-d') < $bugun; $g->modify('+1 day')) {
+        if ((int)$g->format('N') >= 6) continue; // hafta sonu yayın yok
+        if (!isset($var[$g->format('Y-m-d')])) $eksik[] = $g->format('Y-m-d');
+    }
+    if ($eksik) {
+        $ekle = $db->prepare("INSERT IGNORE INTO rapor_tcmb_kur (yayin_tarihi, var_mi, eur, usd, gbp, created_at) VALUES (?, ?, ?, ?, ?, ?)");
+        $simdi = date('Y-m-d H:i:s');
+        $sonuc = rp_kur_arsiv_cek($eksik, microtime(true) + 60);
+        $eklenen = [];
+        $yok = [];
+        $alinan = 0;
+        foreach ($sonuc as $gun => $kk) {
+            if ($kk === null) continue; // ulaşılamadı: sonraki saat yeniden denenir
+            $alinan++;
+            $ekle->execute([$gun, $kk ? 1 : 0, $kk ? $kk['kur']['EUR'] : null, $kk ? $kk['kur']['USD'] : null, $kk ? $kk['kur']['GBP'] : null, $simdi]);
+            if ($ekle->rowCount() > 0) {
+                if ($kk) $eklenen[] = $gun;
+                else $yok[] = $gun;
+            }
+        }
+        $kalan = count($eksik) - $alinan;
+        if ($eklenen) $not[] = 'arşivden ' . count($eklenen) . ' gün (' . implode(', ', $eklenen) . ')';
+        if ($yok) $not[] = 'yayın yok (tatil): ' . implode(', ', $yok);
+        if ($kalan > 0) $not[] = 'HATA ' . $kalan . ' gün alınamadı';
+    }
+    return implode(' · ', $not);
 }
 /** Kur gerekiyor mu: hakedişi işin para biriminden farklı girilmiş dışarı işi var mı */
 function rp_kur_gerekli($rows) {
