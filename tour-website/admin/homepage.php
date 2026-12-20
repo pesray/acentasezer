@@ -139,6 +139,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $homepage) {
                     'booster_fee' => $feeMap($b['booster_fee'] ?? []),
                     'noel' => !empty($b['noel']) ? 1 : 0, // Noel / yılbaşı teması (includes/sunline/noel.php)
                     'assistant' => !empty($b['assistant']) ? 1 : 0, // Site asistanı (includes/sunline/asistan.php)
+                    'intro' => in_array($b['intro'] ?? '', ['logo', 'yol'], true) ? $b['intro'] : '', // Açılış animasyonu (includes/sunline/intro.php)
                 ];
             } elseif ($type === 'hero') {
                 $mz = [];
@@ -565,6 +566,34 @@ input:checked+.toggle-slider:before{transform:translateX(20px)}
       </div>
       <div class="col-lg-4">
         <div class="alert <?= $noelOn ? 'alert-success' : 'alert-secondary' ?> small mb-0"><i class="bi bi-<?= $noelOn ? 'check-circle' : 'pause-circle' ?> me-1"></i>Şu an: <b><?= $noelOn ? 'AÇIK — sitede görünüyor' : 'Kapalı' ?></b></div>
+      </div>
+    </div>
+  </div></div>
+
+  <?php /* ============================ AÇILIŞ ANİMASYONU (Sezer, 2026-12-20) ============================ */ ?>
+  <?php
+  $inM = in_array($G['intro'] ?? '', ['logo', 'yol'], true) ? $G['intro'] : '';
+  $inOpts = [
+      '' => ['Kapalı', 'Açılış gösterilmez.'],
+      'logo' => ['Logo açılışı (~1,5 sn)', 'Açık zeminde renkli logo belirir, turuncu çizgi uzar, perde yukarı kalkar.'],
+      'yol' => ['Yol + araç (~2 sn)', 'Lacivert yol çizilir, VIP araç geçer, logo belirir, perde yukarı kalkar.'],
+  ];
+  ?>
+  <?= hp_card_open('acilis', 'bi-stars', '#b8860b', 'Açılış Animasyonu', 'Şu an: ' . $inOpts[$inM][0] . ' · seçip Tümünü Kaydet') ?>
+    <div class="row g-3 align-items-start">
+      <div class="col-lg-8">
+        <p class="mb-2">Siteye giren ziyaretçiye kısa bir açılış gösterir. Ziyarette yalnız <b>bir kez</b> çıkar, dokununca hemen geçilir; site arkada normal yüklenir.</p>
+        <?php foreach ($inOpts as $inV => $inO): ?>
+        <div class="form-check mb-2">
+          <input class="form-check-input" type="radio" name="base[global][intro]" id="intro_<?= e($inV !== '' ? $inV : 'kapali') ?>" value="<?= e($inV) ?>"<?= $inM === $inV ? ' checked' : '' ?>>
+          <label class="form-check-label" for="intro_<?= e($inV !== '' ? $inV : 'kapali') ?>"><b><?= e($inO[0]) ?></b> — <span class="text-muted"><?= e($inO[1]) ?></span></label>
+          <?php if ($inV !== ''): ?><a class="ms-2 small" href="<?= e(rtrim(SITE_URL, '/') . '/tr?intro=' . $inV) ?>" target="_blank" rel="noopener"><i class="bi bi-box-arrow-up-right me-1"></i>Önizle</a><?php endif; ?>
+        </div>
+        <?php endforeach; ?>
+        <div class="hp-note">"Hareketi azalt" ayarlı cihazlarda ve arama motorlarında görünmez. <b>Önizle</b> bağlantısı seçimden bağımsızdır, her açılışta gösterir.</div>
+      </div>
+      <div class="col-lg-4">
+        <div class="alert <?= $inM !== '' ? 'alert-success' : 'alert-secondary' ?> small mb-0"><i class="bi bi-<?= $inM !== '' ? 'check-circle' : 'pause-circle' ?> me-1"></i>Şu an: <b><?= e($inOpts[$inM][0]) ?><?= $inM !== '' ? ' — sitede görünüyor' : '' ?></b></div>
       </div>
     </div>
   </div></div>

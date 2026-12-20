@@ -13,6 +13,7 @@ if (!defined('ROOT_PATH')) {
 }
 require_once INCLUDES_PATH . 'sunline/core.php';
 require_once INCLUDES_PATH . 'sunline/noel.php';
+require_once INCLUDES_PATH . 'sunline/intro.php'; // Açılış animasyonu (panelden seçilir)
 $slNoel = sl_noel();
 
 $currentLang = getCurrentLang();
@@ -132,6 +133,7 @@ $slUiT = function ($k) use ($slUi, $currentLang) { return $slUi[$k][$currentLang
 <?php endif; ?>
 <?= sl_theme_meta_tags() ?>
 <?= sl_theme_boot_script() ?>
+<?= sl_intro_head() ?>
 <link rel="icon" href="<?= SITE_URL ?>/favicon.ico" sizes="any">
 <link rel="icon" type="image/png" sizes="32x32" href="<?= SITE_URL ?>/favicon-32x32.png">
 <link rel="icon" type="image/png" sizes="16x16" href="<?= SITE_URL ?>/favicon-16x16.png">
@@ -165,6 +167,7 @@ $slUiT = function ($k) use ($slUi, $currentLang) { return $slUi[$k][$currentLang
 <?php if (isset($extraCss)) echo $extraCss; ?>
 </head>
 <body class="<?= e($bodyClass ?? 'sl-page') ?>">
+<?= sl_intro_body() ?>
 <?php if ($slGtm !== ''): ?>
 <noscript><iframe src="https://www.googletagmanager.com/ns.html?id=<?= e($slGtm) ?>" height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
 <?php endif; ?>
