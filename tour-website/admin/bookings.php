@@ -357,6 +357,18 @@ require_once __DIR__ . '/includes/header.php';
         </div>
     </div>
 </div>
+<!-- Onay bekleyen kartından iptal edilince 15 sn "Geri al" (alttan, başparmak hizasında) -->
+<div class="toast-container position-fixed bottom-0 start-50 translate-middle-x p-3" style="z-index:9999;">
+    <div id="iptalGeriAlToast" class="toast align-items-center border-0 text-white bg-dark" role="alert" style="max-width:calc(100vw - 2rem);">
+        <div class="d-flex align-items-center">
+            <div class="toast-body fw-bold" id="iptalGeriAlMetin"></div>
+            <button type="button" class="btn btn-warning btn-sm fw-bold me-2" id="iptalGeriAlBtn">
+                <i class="bi bi-arrow-counterclockwise me-1"></i>Geri al
+            </button>
+            <button type="button" class="btn-close btn-close-white me-2" data-bs-dismiss="toast" aria-label="Kapat"></button>
+        </div>
+    </div>
+</div>
 
 <!-- Başlık + View Seçimi -->
 <div class="d-flex justify-content-between align-items-center mb-3">
@@ -467,7 +479,8 @@ require_once __DIR__ . '/includes/header.php';
                         <button type="button" class="btn btn-success btn-sm" onclick="event.stopPropagation(); quickStatus(<?= $pb['id'] ?>, 'confirmed')">
                             <i class="bi bi-check-lg me-1"></i>Onayla
                         </button>
-                        <button type="button" class="btn btn-outline-danger btn-sm" onclick="event.stopPropagation(); quickStatus(<?= $pb['id'] ?>, 'cancelled')">
+                        <button type="button" class="btn btn-outline-danger btn-sm" onclick="event.stopPropagation(); iptalSor(<?= (int)$pb['id'] ?>, this)"
+                                data-no="<?= e($pb['booking_number']) ?>" data-ad="<?= e($pb['customer_name']) ?>">
                             <i class="bi bi-x-lg me-1"></i>İptal
                         </button>
                     </div>
@@ -2407,6 +2420,28 @@ table.dataTable > tbody > tr.child ul.custom-dtr-details > li.dtr-info-full {
         </div>
     </div>
 </div>
+<!-- ===================== İPTAL ONAY MODALı (onay bekleyen kartı) ===================== -->
+<div class="modal fade" id="iptalOnayModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow">
+            <div class="modal-header bg-danger text-white">
+                <h5 class="modal-title"><i class="bi bi-x-circle me-2"></i>Rezervasyonu İptal Et</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div class="fw-bold fs-5" id="iptal-onay-no"></div>
+                <div id="iptal-onay-ad"></div>
+                <div class="mt-2">Bu rezervasyon iptal edilsin mi?</div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Vazgeç</button>
+                <button type="button" class="btn btn-danger" id="iptal-onay-btn">
+                    <i class="bi bi-x-lg me-1"></i>Evet, iptal et
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
 
 <?php
 $dirWhereJs = str_replace('b.booking_direction', 'b2.booking_direction', $dirWhere);
@@ -3667,6 +3702,83 @@ function quickStatus(id, status) {
         .then(d => { showToast(d.message, d.success); if (d.success) setTimeout(() => location.reload(), 200); })
         .catch(() => showToast('Bir hata oluştu.', false));
 }
+
+// ─── Onay bekleyen kartındaki "İptal": önce sor; iptalden sonra 15 sn "Geri al" ──────
+// (2026-12-21) Telefonda "Onayla"nın yanındaki "İptal"e yanlışlıkla basılıyordu. Kart yalnız "Onay Bekliyor"
+// durumundaki rezervasyonda çıktığı için geri alınca durum yine "Onay Bekliyor" (pending) olur.
+let iptalBekleyen = null;
+function iptalSor(id, btn) {
+    iptalBekleyen = { id: id, no: '#' + (btn.getAttribute('data-no') || '') };
+    document.getElementById('iptal-onay-no').textContent = iptalBekleyen.no;
+    document.getElementById('iptal-onay-ad').textContent = btn.getAttribute('data-ad') || '';
+    document.getElementById('iptal-onay-btn').disabled = false;
+    // Bu modal HTML'de #opsStatusModal'ın içine düşüyor (orada bir kapanış etiketi eksik); yerinde açılırsa
+    // görünmez, yalnız arka plan kararır. Silme onayındaki gibi açmadan önce body'nin doğrudan altına taşınır.
+    const modalEl = document.getElementById('iptalOnayModal');
+    if (modalEl.parentElement !== document.body) document.body.appendChild(modalEl);
+    bootstrap.Modal.getOrCreateInstance(modalEl).show();
+}
+function durumGonder(id, durum) {
+    const fd = new FormData();
+    fd.append('action', 'quick_status');
+    fd.append('id', id);
+    fd.append('status', durum);
+    fd.append('csrf_token', csrfToken);
+    return fetch(apiUrl, {method:'POST', body:fd}).then(r => r.json());
+}
+document.getElementById('iptal-onay-btn').addEventListener('click', function () {
+    const k = iptalBekleyen;
+    if (!k) return;
+    const dugme = this;
+    dugme.disabled = true;
+    durumGonder(k.id, 'cancelled')
+        .then(d => {
+            if (!d.success) {
+                dugme.disabled = false;
+                showToast(d.message, false);
+                return;
+            }
+            iptalBekleyen = null;
+            let kaydedildi = false;
+            try { sessionStorage.setItem('rzIptalGeriAl', JSON.stringify({ id: k.id, no: k.no, t: Date.now() })); kaydedildi = true; } catch (e) {}
+            if (kaydedildi) { location.reload(); return; }
+            // Tarayıcı geçici depoya izin vermiyorsa: yenilemeden önce "Geri al" burada gösterilir
+            bootstrap.Modal.getOrCreateInstance(document.getElementById('iptalOnayModal')).hide();
+            geriAlGoster({ id: k.id, no: k.no, yenile: true });
+        })
+        .catch(() => { dugme.disabled = false; showToast('Bir hata oluştu.', false); });
+});
+function geriAlGoster(k) {
+    const kutu = document.getElementById('iptalGeriAlToast');
+    const dugme = document.getElementById('iptalGeriAlBtn');
+    document.getElementById('iptalGeriAlMetin').textContent = k.no + ' iptal edildi.';
+    dugme.disabled = false;
+    const toast = bootstrap.Toast.getOrCreateInstance(kutu, {delay: 15000});
+    let geriAlindi = false;
+    dugme.onclick = function () {
+        dugme.disabled = true;
+        durumGonder(k.id, 'pending')
+            .then(d => {
+                if (!d.success) { dugme.disabled = false; showToast(d.message, false); return; }
+                geriAlindi = true;
+                toast.hide();
+                showToast(k.no + ' geri alındı, tekrar "Onay Bekliyor".', true);
+                setTimeout(() => location.reload(), 900);
+            })
+            .catch(() => { dugme.disabled = false; showToast('Bir hata oluştu.', false); });
+    };
+    // Yenilemeden gösterildiyse (depo yok): süre bitince sayfayı yenile ki kart listeden düşsün
+    if (k.yenile) kutu.addEventListener('hidden.bs.toast', function () { if (!geriAlindi) location.reload(); }, { once: true });
+    toast.show();
+}
+(function () {
+    let k = null;
+    try {
+        k = JSON.parse(sessionStorage.getItem('rzIptalGeriAl') || 'null');
+        sessionStorage.removeItem('rzIptalGeriAl');
+    } catch (e) {}
+    if (k && k.id && Date.now() - (k.t || 0) < 60000) geriAlGoster(k);
+})();
 
 // ─── Passenger Steppers & Names ───────────────────────────────────────────────
 
