@@ -855,7 +855,7 @@ foreach ($panelRenkler as $renkKod => $renkBilgi) { $panelRenkKodlari[$renkKod] 
             <span class="nav-link-text">Dashboard</span>
         </a>
         <?php if (hasPermission('admin')):
-            $raporAcik = in_array($currentPage, ['reports', 'reports_drivers'], true); ?>
+            $raporAcik = in_array($currentPage, ['reports', 'reports_drivers', 'reports_expenses'], true); ?>
         <!-- Raporlar (flyout destekli) -->
         <div class="nav-item-group">
             <a href="#reportsSubmenu" class="nav-link <?= $raporAcik ? 'active' : '' ?>"
@@ -874,6 +874,10 @@ foreach ($panelRenkler as $renkKod => $renkBilgi) { $panelRenkKodlari[$renkKod] 
                         <i class="bi bi-person-badge nav-link-icon"></i>
                         <span class="nav-link-text">Şoförler</span>
                     </a>
+                    <a href="<?= ADMIN_URL ?>/reports_expenses.php" class="nav-link <?= $currentPage === 'reports_expenses' ? 'active' : '' ?>">
+                        <i class="bi bi-wallet2 nav-link-icon"></i>
+                        <span class="nav-link-text">Giderler</span>
+                    </a>
                 </div>
             </div>
             <!-- Collapsed flyout -->
@@ -884,6 +888,9 @@ foreach ($panelRenkler as $renkKod => $renkBilgi) { $panelRenkKodlari[$renkKod] 
                 </a>
                 <a href="<?= ADMIN_URL ?>/reports_drivers.php" class="flyout-item <?= $currentPage === 'reports_drivers' ? 'active' : '' ?>">
                     <i class="bi bi-person-badge"></i> Şoförler
+                </a>
+                <a href="<?= ADMIN_URL ?>/reports_expenses.php" class="flyout-item <?= $currentPage === 'reports_expenses' ? 'active' : '' ?>">
+                    <i class="bi bi-wallet2"></i> Giderler
                 </a>
             </div>
         </div>

@@ -1,6 +1,6 @@
 <?php
 /**
- * Raporlar — ortak parçalar (reports.php + reports_drivers.php)
+ * Raporlar — ortak parçalar (reports.php + reports_drivers.php + reports_expenses.php)
  * Filtreler, veri sorgusu (yalnız okuma), biçimlendirme, sayfa üstü, stil ve JS.
  *
  * Kurallar (Sezer, 2026-11-21):
@@ -1031,16 +1031,22 @@ function rp_ust($aktif, $soforler = null, $soforSecili = '') {
     $sekmeler = [
         'genel' => ['reports.php', 'bi-bar-chart-line', 'Genel rapor'],
         'sofor' => ['reports_drivers.php', 'bi-person-badge', 'Şoförler'],
+        'gider' => ['reports_expenses.php', 'bi-wallet2', 'Giderler'],
     ];
+    $gider = $aktif === 'gider'; // Giderler sekmesi: transfer türü seçilmez, CSV = gider listesi
     $csvQs = rp_filtre_qs($soforSecili !== '' ? ['sofor' => $soforSecili] : []);
     ?>
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
     <div>
         <h1 class="h3 mb-0"><i class="bi bi-graph-up-arrow me-2"></i>Raporlar</h1>
+        <?php if ($gider): ?>
+        <div class="rp-note mt-1"><?= e(rp_aralik_yazi()) ?> · gider = dönemine göre (KDV, SGK… hangi ayınsa)</div>
+        <?php else: ?>
         <div class="rp-note mt-1"><?= e(rp_aralik_yazi()) ?> · <?= e($turler[$tur]) ?> · tarih = transfer tarihi</div>
+        <?php endif; ?>
     </div>
     <a class="btn btn-outline-success" href="?<?= e($csvQs) ?>&amp;export=csv">
-        <i class="bi bi-file-earmark-spreadsheet me-1"></i>Excel'e aktar (CSV)
+        <i class="bi bi-file-earmark-spreadsheet me-1"></i><?= $gider ? 'Giderleri Excel\'e aktar (CSV)' : 'Excel\'e aktar (CSV)' ?>
     </a>
 </div>
 
@@ -1073,6 +1079,7 @@ function rp_ust($aktif, $soforler = null, $soforSecili = '') {
                 <label class="form-label small fw-semibold mb-1">Bitiş</label>
                 <input type="date" name="bit" class="form-control rp-tarih" max="9999-12-31" placeholder="gg.aa.yyyy" value="<?= e($donem === 'ozel' ? $to : date('Y-m-t')) ?>">
             </div>
+            <?php if (!$gider): ?>
             <div class="col-12 col-md-3 col-xl-2">
                 <label class="form-label small fw-semibold mb-1">Transfer türü</label>
                 <select name="tur" class="form-select">
@@ -1081,6 +1088,7 @@ function rp_ust($aktif, $soforler = null, $soforSecili = '') {
                     <?php endforeach; ?>
                 </select>
             </div>
+            <?php endif; ?>
             <?php if ($soforler !== null): ?>
             <div class="col-12 col-md-3 col-xl-2">
                 <label class="form-label small fw-semibold mb-1">Şoför</label>
