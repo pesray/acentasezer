@@ -91,13 +91,30 @@ Output: `e($string)` fonksiyonu (`htmlspecialchars()` wrapper) — tüm kullanı
 - CSRF token: `<meta name="csrf-token">` içinde (session'dan), AJAX isteklerinde gönderilmeli
 - Admin sayfaları `require_once '../includes/auth.php'; requireLogin();` ile başlamalı
 
-## Alt ajan düzeni (Sezer, 2026-12-15: token tasarrufu; 2026-12-16: TÜM oturumlarda varsayılan)
+## Alt ajan düzeni (Sezer, 2026-12-15; TÜM oturumlarda varsayılan 2026-12-16; kurallar netleşti 2026-12-23)
 
-Bu düzen bu projedeki **bütün oturumlar** (Admin Panel, Site, Seo ve yeni açılanlar) için varsayılandır. Sezer bunu her işte ayrıca söylemez/yazmaz; oturum kendiliğinden uygular.
+Bu düzen bu projedeki **bütün oturumlar** (Admin Panel, Site, Seo ve yeni açılanlar) için geçerlidir. Sezer bunu her işte ayrıca söylemez; bu bölüm `kodcu` alt ajanını kullanmak için onun açık talimatıdır. Oturumun ana modeli (Opus) **şef**, `kodcu` (Haiku, `.claude/agents/kodcu.md`) yardımcıdır. Öncelik sırası: önce hatasızlık, sonra tasarruf.
 
-Oturumun ana modeli (Opus) **şef**tir. İşin uygun kısımlarını `kodcu` alt ajanına (Haiku, tanım: `.claude/agents/kodcu.md`) verir:
-- **Kodcuya:** dosya okuma/arama, CSV/log tarama, test çalıştırma, test ortamında basit ve sınırları belli kod (görünüm, metin, küçük PHP değişikliği).
-- **Şefte kalır:** rezervasyon alanı ile para/pass/kur hesapları (gerekirse kodcu yalnız okur), kodcunun her değişikliğinin son kontrolü (`git diff` + şefin kendi testi), Sezer'e rapor, commit/push/deploy, canlı kontrol, canlı veri.
-- Kodcuya iş verirken: amaç, dokunacağı dosyalar, kapsam dışı olanlar ve kabul testi açıkça yazılır.
-- Kodcu "bitti" dese de şef doğrulamadan Sezer'e "hazır" denmez. Hata varsa şef düzeltir ya da net bir düzeltme talimatıyla geri verir.
-- İlk işlerde token harcaması karşılaştırılır; tasarruf çıkmazsa Sezer'e söylenir.
+**1. Kodcuya MUTLAKA verilir** (şef kendisi yapmaz):
+- 5'ten fazla dosyayı ya da toplam ~1.000 satırdan fazlasını okumayı gerektiren arama/inceleme
+- CSV, log, HTML, sitemap taraması ve veri karşılaştırması
+- test sitesinde toplu kontrol: 5'ten fazla sayfa, 5 dil, birden çok ekran genişliği
+- aynı değişikliğin çok dosyada/dilde tekrarı ve sınırları belli basit kod (görünüm, metin, küçük PHP)
+
+**2. ŞEFTE kalır** (kodcuya verilmez):
+- rezervasyon alanı ile para/pass/kur hesapları (kodcu gerekirse yalnız okur), veritabanı migration'ı, güvenlik/giriş kodu
+- commit, push, deploy, cPanel, canlı istek, canlı veri; Sezer'e rapor
+- tek adımlık küçük iş: brifing yazmak işin kendisinden uzun sürecekse şef doğrudan yapar
+
+**3. Hatasızlık:**
+- Brifingde amaç, dokunulacak dosyalar, kapsam dışı olanlar ve kabul testi yazılır.
+- Kod değişikliğinde şef `git diff`i satır satır okur ve kritik testi kendisi çalıştırır.
+- Tarama/raporda şef sonucu etkileyen bulguları ve birkaç örneği kaynağından doğrular; "sorun yok" sonucu da örnekle doğrulanır.
+- Doğrulanmadan Sezer'e "hazır" denmez. Kodcu aynı işte iki kez hata yaparsa iş şefe geçer.
+
+**4. Tasarruf:**
+- İlgili işler tek brifingde toplanır; aynı konunun devamı aynı kodcuya SendMessage ile verilir, yenisi açılmaz.
+- Şef kodcunun okuduğu dosyaları baştan okumaz, yalnız doğrulama için gereken yerlere bakar.
+- Kodcu kısa rapor verir; uzun çıktı geçici dosyaya yazılır, rapora yolu konur.
+
+**5. Takip:** İş sonunda gunluk-log kaydına `kodcu: kullanıldı (ne için)` ya da `kodcu: kullanılmadı (neden)` yazılır. 2026-12-30'da yeniden ölçülür (23 Ara: 12 iş, yazılan token'ın ~%3'ü); fark çıkmazsa Sezer'e kaldırma önerilir.
