@@ -172,6 +172,8 @@ $slUiT = function ($k) use ($slUi, $currentLang) { return $slUi[$k][$currentLang
 <noscript><iframe src="https://www.googletagmanager.com/ns.html?id=<?= e($slGtm) ?>" height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
 <?php endif; ?>
 <a class="skip" href="#main"><?= e($slUiT('skip')) ?></a>
+<?php $slAg = sl_agency(); /* TÜRSAB Dijital Doğrulama (2026-12-23): en üstte acenta ünvanı + belge no — includes/sunline/core.php */ ?>
+<div class="agb"><div class="container"><b><bdi><?= e($slAg['title']) ?></bdi></b><span class="agb-s" aria-hidden="true">·</span><bdi><?= sl_e('f_license', ['no' => $slAg['license']]) ?></bdi><span class="d-none d-lg-inline"><span class="agb-s" aria-hidden="true">·</span><bdi><?= e($slAg['legal']) ?></bdi></span></div></div>
 
 <?php $slPromo = is_array($slGlobal['promo'] ?? null) ? array_filter($slGlobal['promo'], function ($slP) { return trim((string)($slP['t'] ?? '')) !== '' || trim((string)($slP['b'] ?? '')) !== ''; }) : []; ?>
 <?php if ($slPromo): ?>

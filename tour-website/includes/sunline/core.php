@@ -12,7 +12,7 @@
  */
 
 // Not: Bu dosya her zaman require_once ile yüklenmelidir.
-if (!defined('SL_ASSET_VER')) define('SL_ASSET_VER', '1.2.19');
+if (!defined('SL_ASSET_VER')) define('SL_ASSET_VER', '1.2.20');
 
 require_once __DIR__ . '/defaults.php';
 require_once __DIR__ . '/reviews.php';
@@ -365,6 +365,73 @@ function sl_logo_urls() {
         'dark' => $d !== '' ? getMediaUrl($d) : ASSETS_URL . 'img/sunline-logo-dark.webp?v=' . SL_ASSET_VER,
         'png' => SITE_URL . '/assets/img/sunline-logo-512.png',
     ];
+}
+
+/* ------------------------------------------------------------------ */
+/*  Acenta bilgileri — TÜRSAB Dijital Doğrulama (Sezer, 2026-12-23)     */
+/* ------------------------------------------------------------------ */
+
+/**
+ * TÜRSAB'a verilen "Seyahat Acentası Bilgi Güncelleme Formu" ile BİREBİR aynı olmalı.
+ * Site Ayarları'nda ilgili satır varsa oradan, yoksa buradaki değer kullanılır.
+ * Adres + e-posta: Site Ayarları > İletişim Adresi / E-Posta (sitenin her yerinde aynı adres görünsün).
+ * Gösterildiği yerler: en üst şerit (header.php), İletişim, Sayfalar (Hakkımızda / KVKK / İptal),
+ * footer, rezervasyondaki sözleşme metninin sonu.
+ */
+function sl_agency() {
+    static $a = null;
+    if ($a !== null) return $a;
+    $s = function ($k, $d) {
+        $v = trim((string)getSetting($k, ''));
+        return $v !== '' ? $v : $d;
+    };
+    $a = [
+        'title' => $s('agency_title', 'SHINEWAY TRAVEL AGENCY'),               // Seyahat Acentası Unvanı
+        'license' => $s('tursab_license_no', '18675'),                         // TÜRSAB Belge No
+        'legal' => $s('company_legal_name', 'MANAVGAT MES TURİZM TİCARET LİMİTED ŞİRKETİ'), // Belge Sahibi Ticaret Unvanı
+        'address' => trim((string)getSetting('contact_address', '')),
+        'phone' => $s('agency_phone', '+90 534 244 97 48'),                    // Seyahat Acentası İşyeri Telefonu
+        'email' => trim((string)getSetting('contact_email', '')),
+        'registry' => $s('trade_registry_no', '16363'),                        // Manavgat Ticaret Sicil
+        'registry_city' => $s('trade_registry_city', 'Manavgat'),
+        'mersis' => $s('mersis_no', '0611200928100001'),
+    ];
+    return $a;
+}
+
+/** Acenta bilgileri satırları: [etiket, değer, bağlantı] */
+function sl_agency_rows() {
+    $a = sl_agency();
+    $rows = [
+        [sl_t('ag_agency'), $a['title'], ''],
+        [sl_t('ag_license_l'), $a['license'], ''],
+        [sl_t('ag_company'), $a['legal'], ''],
+    ];
+    if ($a['address'] !== '') $rows[] = [sl_t('address'), $a['address'], ''];
+    if ($a['phone'] !== '') $rows[] = [sl_t('c_phone'), $a['phone'], 'tel:' . preg_replace('/[^\d+]/', '', $a['phone'])];
+    if ($a['email'] !== '') $rows[] = [sl_t('c_email'), $a['email'], 'mailto:' . $a['email']];
+    $rows[] = [sl_t('ag_registry'), $a['registry'] . ' (' . $a['registry_city'] . ')', ''];
+    $rows[] = [sl_t('ag_mersis'), $a['mersis'], ''];
+    return $rows;
+}
+
+/** Acenta bilgi kutusu (HTML) — İletişim sayfası ve Sayfalar'ın sonu */
+function sl_agency_box() {
+    $h = '<aside class="ag-box" aria-label="' . sl_e('ag_title') . '">';
+    $h .= '<h2 class="ag-h"><i class="bi bi-patch-check" aria-hidden="true"></i>' . sl_e('ag_title') . '</h2><dl>';
+    foreach (sl_agency_rows() as $r) {
+        $v = '<bdi>' . e($r[1]) . '</bdi>'; // Arapça (sağdan sola) sayfada Latin değer kendi yönünde kalsın
+        if ($r[2] !== '') $v = '<a href="' . e($r[2]) . '" dir="ltr">' . e($r[1]) . '</a>';
+        $h .= '<dt>' . e($r[0]) . '</dt><dd>' . $v . '</dd>';
+    }
+    return $h . '</dl></aside>';
+}
+
+/** Acenta bilgileri düz metin — rezervasyondaki sözleşme metninin sonuna eklenir */
+function sl_agency_text() {
+    $t = '— ' . sl_t('ag_title') . ' —';
+    foreach (sl_agency_rows() as $r) $t .= "\n" . $r[0] . ': ' . $r[1];
+    return $t;
 }
 
 /* ------------------------------------------------------------------ */
@@ -1223,6 +1290,8 @@ function sl_booking_payload() {
         $st->execute([$lang]);
         if (($r = $st->fetch()) && (int)$r['is_active'] === 1) $alert = trim((string)$r['message']);
     } catch (Exception $e) {}
+    // Acenta bilgileri sözleşme metninin sonunda (TÜRSAB Dijital Doğrulama, 2026-12-23) — yalnız gösterilen metin, akış aynı
+    if (trim((string)$terms['text']) !== '') $terms['text'] = rtrim((string)$terms['text']) . "\n\n" . sl_agency_text();
 
     $keys = ['airport', 'airport_short', 'rt', 'ow', 'step1', 'step2', 'step3', 'step4', 'trip', 'direction', 'dir_arr', 'dir_dep',
         'choose_vehicle', 'cap_pax', 'cap_lug', 'cap_seat', 'too_small', 'too_few_seats', 'vh_for', 'select', 'selected', 'next', 'back',

@@ -54,6 +54,7 @@ sl_partial('page-hero', ['h1' => $title, 'sub' => $page['excerpt'] ?? '', 'crumb
     <?php if (!empty($page['content'])): ?>
     <article class="prose"><?= $page['content'] ?></article>
     <?php endif; ?>
+    <?= sl_agency_box() /* Hakkımızda / KVKK / İptal koşulları: acenta bilgileri (TÜRSAB Dijital Doğrulama, 2026-12-23) */ ?>
   </div>
 </section>
 <?php require_once INCLUDES_PATH . 'footer.php'; ?>

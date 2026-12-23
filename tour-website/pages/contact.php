@@ -62,6 +62,7 @@ sl_partial('page-hero', ['h1' => $title, 'sub' => sl_t('contact_s'), 'crumbs' =>
           <?php if ($email !== ''): ?><a href="mailto:<?= e($email) ?>"><i class="bi bi-envelope"></i><span><small><?= sl_e('c_email') ?></small><?= str_replace('@', '@<wbr>', e($email)) /* dar ekranda @'den sonra alt satıra geçebilsin */ ?></span></a><?php endif; ?>
           <?php if ($address !== ''): ?><a href="https://www.google.com/maps/search/?api=1&amp;query=<?= e(rawurlencode($address)) ?>" target="_blank" rel="noopener"><i class="bi bi-geo-alt"></i><span><small><?= sl_e('address') ?></small><?= e($address) ?></span></a><?php endif; ?>
         </div>
+        <?= sl_agency_box() /* TÜRSAB Dijital Doğrulama: acenta açık adresi + telefonu (2026-12-23) */ ?>
       </div>
       <div class="col-lg-7">
         <?php if ($success): ?>

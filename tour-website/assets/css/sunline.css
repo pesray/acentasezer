@@ -647,3 +647,18 @@ html[lang=ar] body{line-height:1.6}
 }
 @media(max-width:575.98px){[dir=rtl] .vh-p{text-align:right}}
 @media(max-width:991.98px){[dir=rtl] .ck{left:12px;right:12px}}
+
+/* ===== Acenta bilgileri — TÜRSAB Dijital Doğrulama (2026-12-23): en üst şerit + bilgi kutusu (includes/sunline/core.php sl_agency) ===== */
+.agb{background:var(--bg2);border-bottom:1px solid var(--line);color:var(--muted);font-size:.74rem;line-height:1.35;padding:5px 0;text-align:center;letter-spacing:.02em}
+.agb b{color:var(--text);font-weight:700;letter-spacing:.04em}
+.agb .agb-s{opacity:.55;margin:0 .5em}
+@media(max-width:575.98px){.agb{font-size:.68rem;padding:4px 0}.agb .agb-s{margin:0 .35em}}
+.ag-box{margin:28px 0 0;padding:18px 20px;border:1px solid var(--line);border-radius:16px;background:var(--bg2);color:var(--text)}
+.ag-h{display:flex;align-items:center;gap:8px;margin:0 0 12px;font-size:1rem;font-weight:800;color:var(--text)}
+.ag-h i{color:var(--accent)}
+.ag-box dl{display:grid;grid-template-columns:minmax(130px,max-content) 1fr;gap:6px 18px;margin:0;font-size:.88rem;line-height:1.45}
+.ag-box dt{color:var(--muted);font-weight:600}
+.ag-box dd{margin:0;min-width:0;overflow-wrap:anywhere}
+.ag-box a{color:inherit;text-decoration:underline;text-decoration-color:color-mix(in oklab,var(--accent) 60%,transparent);text-underline-offset:3px}
+.qf .ag-box{--text:var(--ctext);--muted:var(--cmuted);--line:var(--cline);background:color-mix(in oklab,var(--ctext) 3%,transparent);margin-top:16px}
+@media(max-width:575.98px){.ag-box{padding:16px}.ag-box dl{grid-template-columns:1fr;gap:0}.ag-box dt{font-size:.75rem;letter-spacing:.04em;text-transform:uppercase}.ag-box dd{margin-bottom:9px}}
