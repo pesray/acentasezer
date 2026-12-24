@@ -89,6 +89,10 @@ $slOlF = sl_olcum();
         </div>
       </div>
     </div>
+    <?php /* TÜRSAB Dijital Doğrulama logosu (Sezer, 2026-12-24; TÜRSAB kurulum talimatı): yeni sekmede doğrulama sayfasını açar.
+       TÜRSAB siteyi Referer'dan tanır → bu bağlantıya "noreferrer" EKLEME; referrerpolicy="origin" alan adının gitmesini garantiler. */
+    $slDds = getCurrentLang() === 'tr' ? ['dds', 'TÜRSAB Dijital Doğrulama Sistemi'] : ['dvs', 'TÜRSAB Digital Verification System']; ?>
+    <div class="dds"><a href="https://www.tursab.org.tr/tr/ddsv" target="_blank" rel="noopener" referrerpolicy="origin"><img src="<?= ASSETS_URL ?>img/tursab-<?= $slDds[0] ?>-18675.png" alt="<?= e($slDds[1]) ?> — <?= sl_e('f_license', ['no' => $slAgF['license']]) ?>" width="290" height="132" loading="lazy"></a></div>
     <div class="copy">© <?= date('Y') ?> <?= e(mb_strtoupper($slSiteName, 'UTF-8')) ?> — <?= sl_e('rights') ?><?php if ($slOlF['any']): ?> · <button type="button" class="ck-open" data-ck-open><?= sl_e('ck_set') ?></button><?php endif; ?></div>
   </div>
 </footer>
