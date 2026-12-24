@@ -185,8 +185,10 @@ $slUiT = function ($k) use ($slUi, $currentLang) { return $slUi[$k][$currentLang
 </div>
 <script>try{if(sessionStorage.getItem('sl-promo')){document.getElementById('promo').classList.add('is-hidden');}}catch(e){}</script>
 <?php endif; ?>
+<?php if (!empty($slGlobal['agency_bar'])): /* Aç / kapat: Admin > Anasayfa & Tema > Üst Acenta Şeridi (Sezer, 2026-12-24) */ ?>
 <?php $slAg = sl_agency(); /* TÜRSAB Dijital Doğrulama (2026-12-23): kırmızı şeridin altında, menünün üstünde acenta ünvanı + belge no (Sezer: "şeridin altına al, belirginleştir") — includes/sunline/core.php */ ?>
 <div class="agb"><div class="container"><i class="bi bi-patch-check-fill" aria-hidden="true"></i><b><bdi><?= e($slAg['title']) ?></bdi></b><span class="agb-s" aria-hidden="true">·</span><wbr><bdi class="agb-no"><?= sl_e('f_license', ['no' => $slAg['license']]) ?></bdi><span class="agb-l d-none d-lg-inline"><span class="agb-s" aria-hidden="true">·</span><wbr><bdi><?= e($slAg['legal']) ?></bdi></span></div></div>
+<?php endif; ?>
 
 <nav class="navbar navbar-expand-lg hdr" aria-label="<?= sl_e('menu') ?>">
   <div class="container">

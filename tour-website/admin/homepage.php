@@ -140,6 +140,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $homepage) {
                     'noel' => !empty($b['noel']) ? 1 : 0, // Noel / yılbaşı teması (includes/sunline/noel.php)
                     'assistant' => !empty($b['assistant']) ? 1 : 0, // Site asistanı (includes/sunline/asistan.php)
                     'intro' => in_array($b['intro'] ?? '', ['logo', 'yol'], true) ? $b['intro'] : '', // Açılış animasyonu (includes/sunline/intro.php)
+                    'agency_bar' => !empty($b['agency_bar']) ? 1 : 0, // Üst acenta şeridi (includes/header.php .agb)
                 ];
             } elseif ($type === 'hero') {
                 $mz = [];
@@ -596,6 +597,13 @@ input:checked+.toggle-slider:before{transform:translateX(20px)}
         <div class="alert <?= $inM !== '' ? 'alert-success' : 'alert-secondary' ?> small mb-0"><i class="bi bi-<?= $inM !== '' ? 'check-circle' : 'pause-circle' ?> me-1"></i>Şu an: <b><?= e($inOpts[$inM][0]) ?><?= $inM !== '' ? ' — sitede görünüyor' : '' ?></b></div>
       </div>
     </div>
+  </div></div>
+
+  <?php /* ============================ ACENTA ŞERİDİ (Sezer, 2026-12-24: "daha sonra tekrar açabileceğim şekilde") ============================ */ ?>
+  <?php $abOn = !empty($G['agency_bar']); $abAg = sl_agency(); ?>
+  <?= hp_card_open('acentaserit', 'bi-patch-check', '#8a6d00', 'Üst Acenta Şeridi (ünvan + belge no)', ($abOn ? 'AÇIK' : 'Kapalı') . ' · sağdaki düğmeyle aç / kapat, sonra Tümünü Kaydet', 'base[global][agency_bar]', $abOn) ?>
+    <p class="mb-2">Her sayfanın üstünde, kırmızı kampanya şeridinin altında <b><?= e($abAg['title']) ?> · TÜRSAB Belge No: <?= e($abAg['license']) ?></b> yazan şerit.</p>
+    <div class="hp-note">Kapalıyken de sayfa altındaki TÜRSAB doğrulama logosu, ünvan / belge no ve Acenta Bilgileri kutuları görünmeye devam eder.</div>
   </div></div>
 
   <?php /* ============================ SİTE ASİSTANI (Sezer, 2026-12-16) ============================ */ ?>
