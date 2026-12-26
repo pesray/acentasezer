@@ -23,6 +23,19 @@ function savePassengers($db, $bookingId, $bookingNumber, $adultNames, $childName
     }
 }
 
+/**
+ * Dışarıya verme bilgisi hangi tabloya yazılacak: ara transfer → inter_hotel_transfers, diğerleri → bookings.
+ * (id'ler çakışmaz: migration 034.) Kayıt yoksa null.
+ */
+function disariyaVermeTablosu($db, $id) {
+    foreach (['inter_hotel_transfers', 'bookings'] as $tablo) {
+        $st = $db->prepare("SELECT 1 FROM $tablo WHERE id = ?");
+        $st->execute([$id]);
+        if ($st->fetchColumn()) return $tablo;
+    }
+    return null;
+}
+
 switch ($action) {
 
     // === Rezervasyon Oluştur (Manuel) ===
@@ -617,6 +630,7 @@ switch ($action) {
         }
         break;
 
+    // Dışarıya verme (3 işlem): ara transfer kendi tablosunda durur → hedef tabloyu id'den bul (2026-12-26).
     // === Dışarıya Verme Fiyat/Birim Güncelle ===
     case 'update_outsource_pricing':
         $id       = (int)($_POST['id'] ?? 0);
@@ -624,7 +638,9 @@ switch ($action) {
         $currency = trim($_POST['outsource_currency'] ?? '') ?: null;
         if (!$id) jsonResponse(false, 'Geçersiz ID');
         try {
-            $db->prepare("UPDATE bookings SET outsource_price = ?, outsource_currency = ?, updated_at = NOW() WHERE id = ?")
+            $hedefTablo = disariyaVermeTablosu($db, $id);
+            if (!$hedefTablo) jsonResponse(false, 'Kayıt bulunamadı, kaydedilmedi.');
+            $db->prepare("UPDATE $hedefTablo SET outsource_price = ?, outsource_currency = ?, updated_at = NOW() WHERE id = ?")
                ->execute([$price, $currency, $id]);
             jsonResponse(true, 'Kaydedildi');
         } catch (Exception $e) {
@@ -637,8 +653,10 @@ switch ($action) {
         $id = (int)($_POST['id'] ?? 0);
         if (!$id) jsonResponse(false, 'Geçersiz ID');
         try {
+            $hedefTablo = disariyaVermeTablosu($db, $id);
+            if (!$hedefTablo) jsonResponse(false, 'Kayıt bulunamadı, kaydedilmedi.');
             $db->prepare("
-                UPDATE bookings
+                UPDATE $hedefTablo
                 SET is_outsourced = 0,
                     is_completed = 0,
                     outsource_name = NULL,
@@ -665,8 +683,10 @@ switch ($action) {
         $pickupTime = ($_POST['outsource_pickup_time'] ?? '') ?: null;
         if (!$id) jsonResponse(false, 'Geçersiz ID');
         try {
+            $hedefTablo = disariyaVermeTablosu($db, $id);
+            if (!$hedefTablo) jsonResponse(false, 'Kayıt bulunamadı, kaydedilmedi.');
             $db->prepare("
-                UPDATE bookings
+                UPDATE $hedefTablo
                 SET is_outsourced = 1,
                     is_completed = 1,
                     outsource_partner_id = ?,
