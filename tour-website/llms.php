@@ -62,10 +62,15 @@ $url = function ($lang, $d) use ($transl) {
     return langUrl(getPageSlugByKey('destinations', $lang) . '/' . $slug, $lang);
 };
 
+$langEn = ['tr' => 'Turkish', 'en' => 'English', 'de' => 'German', 'ru' => 'Russian', 'ar' => 'Arabic'];
+$langList = implode(', ', array_values(array_intersect_key($langEn, array_flip(array_column($langs, 'code')))));
+$agency = sl_agency();
+$geo = sl_office_geo();
+
 $out = [];
 $out[] = '# ' . $siteName . ' — Antalya Airport (AYT) private VIP transfers';
 $out[] = '';
-$out[] = '> Private VIP airport transfers from Antalya Airport (AYT) to hotels in Side, Belek, Alanya, Kemer, Lara, Kundu, Manavgat and other resorts of the Antalya region. Fixed price per vehicle (not per person), meet & greet at the terminal exit with your name on the welcome board, free flight tracking, ' . ($fees['free'] > 0 ? '1 child seat or booster seat free, ' : '') . 'free cancellation, cash payment to the driver at the end of the ride. Website languages: Turkish, English, German and Russian.';
+$out[] = '> Private VIP airport transfers from Antalya Airport (AYT) to hotels in Side, Belek, Alanya, Kemer, Lara, Kundu, Manavgat and other resorts of the Antalya region. Fixed price per vehicle (not per person), meet & greet at the terminal exit with your name on the welcome board, free flight tracking, ' . ($fees['free'] > 0 ? '1 child seat or booster seat free, ' : '') . 'free cancellation, cash payment to the driver at the end of the ride. Website languages: ' . $langList . '.';
 $out[] = '';
 $out[] = '## Key facts';
 $out[] = '- Service: private (non-shared) airport transfer, Antalya Airport (AYT) ⇄ hotels, one way or round trip';
@@ -84,6 +89,10 @@ if ($vehicles) {
 if ($phone !== '') $out[] = '- Phone: ' . $phone;
 if ($wa !== '') $out[] = '- WhatsApp: https://wa.me/' . $wa;
 if ($email !== '') $out[] = '- Email: ' . $email;
+if ($agency['address'] !== '') $out[] = '- Office address: ' . $agency['address'] . ', Türkiye';
+$out[] = '- Google Maps: ' . $geo['map'];
+$out[] = '- Opening hours: 24 hours a day, 7 days a week';
+$out[] = '- Licensed travel agency: ' . $agency['title'] . ', TÜRSAB licence no. ' . $agency['license'] . ' (' . $agency['legal'] . ')';
 $out[] = '';
 
 $out[] = '## Transfer prices from Antalya Airport (per vehicle)';

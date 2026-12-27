@@ -399,6 +399,22 @@ function sl_agency() {
     return $a;
 }
 
+/**
+ * Ofisin haritadaki yeri — doğrulanmış Google İşletme Profili ile aynı nokta (2026-12-28).
+ * Ofis taşınırsa Site Ayarları satırları (geo_lat, geo_lng, google_maps_url) ya da buradaki değerler güncellenmeli.
+ */
+function sl_office_geo() {
+    $s = function ($k, $d) {
+        $v = trim((string)getSetting($k, ''));
+        return $v !== '' ? $v : $d;
+    };
+    return [
+        'lat' => (float)$s('geo_lat', '36.7855051'),
+        'lng' => (float)$s('geo_lng', '31.4557509'),
+        'map' => $s('google_maps_url', 'https://www.google.com/maps?cid=12184397119524153683'),
+    ];
+}
+
 /** Acenta bilgileri satırları: [etiket, değer, bağlantı] */
 function sl_agency_rows() {
     $a = sl_agency();

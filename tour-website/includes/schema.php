@@ -30,7 +30,8 @@ function getOrganizationSchema() {
     $email = trim((string)getSetting('contact_email', ''));
     $address = trim((string)getSetting('contact_address', ''));
 
-    $legalName = trim((string)getSetting('company_legal_name', ''));
+    $agency = sl_agency();
+    $legalName = $agency['legal'];
 
     $sameAs = [];
     // sameAs: firmanın diğer sitelerdeki profilleri — Bing/Google ve yapay zekâ aramaları firmayı bunlarla eşleştirir
@@ -95,6 +96,13 @@ function getOrganizationSchema() {
         $schema['address']['addressRegion'] = trim($am[4]);
     } elseif ($address !== '') {
         $schema['address']['streetAddress'] = $address;
+    }
+    // Harita konumu + TÜRSAB belge no: arama motorları ve yapay zekâ, siteyi haritadaki işletmeyle eşleştirir
+    $geo = sl_office_geo();
+    $schema['geo'] = ['@type' => 'GeoCoordinates', 'latitude' => $geo['lat'], 'longitude' => $geo['lng']];
+    $schema['hasMap'] = $geo['map'];
+    if ($agency['license'] !== '') {
+        $schema['identifier'] = ['@type' => 'PropertyValue', 'propertyID' => 'TÜRSAB', 'value' => $agency['license']];
     }
     if ($sameAs) $schema['sameAs'] = $sameAs;
     return $schema;
