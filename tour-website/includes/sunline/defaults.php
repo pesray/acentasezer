@@ -147,6 +147,7 @@ function sl_default_strings() {
         'err_rate' => "Çok fazla deneme yapıldı. Lütfen biraz sonra tekrar deneyin veya WhatsApp'tan yazın.",
 
         // Transfer (bölge) sayfası
+        'dest_h1' => 'Antalya Havalimanı – {place} VIP Transfer',
         'dest_eyebrow' => '{airport} → {place}',
         'dest_prices_t' => '{place} Transfer Fiyatları',
         'dest_prices_s' => 'Fiyatlar araç başı sabittir; uçuş takibi, karşılama ve 1. çocuk koltuğu dahildir.',
@@ -383,6 +384,7 @@ function sl_default_strings() {
         'err_spam' => 'Your request could not be verified. Please refresh the page and try again.',
         'err_rate' => 'Too many attempts. Please try again later or message us on WhatsApp.',
 
+        'dest_h1' => 'Antalya Airport to {place} VIP Transfer',
         'dest_eyebrow' => '{airport} → {place}',
         'dest_prices_t' => '{place} Transfer Prices',
         'dest_prices_s' => 'Fixed prices per vehicle; flight tracking, meet & greet and the 1st child seat are included.',
@@ -616,6 +618,7 @@ function sl_default_strings() {
         'err_spam' => 'Ihre Anfrage konnte nicht geprüft werden. Bitte laden Sie die Seite neu.',
         'err_rate' => 'Zu viele Versuche. Bitte später erneut versuchen oder per WhatsApp schreiben.',
 
+        'dest_h1' => 'VIP-Transfer Flughafen Antalya – {place}',
         'dest_eyebrow' => '{airport} → {place}',
         'dest_prices_t' => 'Transferpreise {place}',
         'dest_prices_s' => 'Festpreise pro Fahrzeug; Flugverfolgung, Empfang und der 1. Kindersitz sind inklusive.',
@@ -849,6 +852,7 @@ function sl_default_strings() {
         'err_spam' => 'Не удалось проверить запрос. Обновите страницу и попробуйте снова.',
         'err_rate' => 'Слишком много попыток. Попробуйте позже или напишите в WhatsApp.',
 
+        'dest_h1' => 'VIP-трансфер аэропорт Анталии – {place}',
         'dest_eyebrow' => '{airport} → {place}',
         'dest_prices_t' => 'Цены на трансфер {place}',
         'dest_prices_s' => 'Фиксированные цены за автомобиль; отслеживание рейса, встреча и 1-е детское кресло включены.',
@@ -1082,6 +1086,7 @@ function sl_default_strings() {
         'err_spam' => 'تعذّر التحقق من طلبك. يرجى تحديث الصفحة والمحاولة مرة أخرى.',
         'err_rate' => 'محاولات كثيرة جدًا. يرجى المحاولة لاحقًا أو مراسلتنا على واتساب.',
 
+        'dest_h1' => 'نقل VIP من مطار أنطاليا إلى {place}',
         'dest_eyebrow' => '{airport} ← {place}',
         'dest_prices_t' => 'أسعار النقل إلى {place}',
         'dest_prices_s' => 'أسعار ثابتة للسيارة الواحدة؛ تشمل متابعة الرحلة والاستقبال ومقعد الأطفال الأول.',

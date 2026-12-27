@@ -125,6 +125,9 @@ $facts[] = [sl_t('meet_l'), sl_t('meet_v')];
 $facts[] = [sl_t('payment_l'), sl_t('pay_v')];
 $facts[] = [sl_t('cancel_l'), sl_t('cancel_v')];
 
+// Ana başlık: öncelikli 4 bölgede aramadaki tam ifade (Side, Alanya, Kundu, Lara); diğerlerinde panel başlığı
+$h1 = in_array((int)$d['id'], [1, 12, 13, 14], true) ? sl_t('dest_h1', $vars) : $d['title'];
+
 require_once INCLUDES_PATH . 'header.php';
 ?>
 
@@ -137,7 +140,7 @@ require_once INCLUDES_PATH . 'header.php';
       <li aria-current="page"><?= e($d['place']) ?></li>
     </ol>
     <div class="eyebrow"><?= e(sl_t('dest_eyebrow', ['airport' => sl_t('airport_short'), 'place' => $d['place']])) ?></div>
-    <h1><?= e($d['title']) ?></h1>
+    <h1><?= e($h1) ?></h1>
     <p><?= e($heroText) ?></p>
   </div>
 </header>
