@@ -583,7 +583,7 @@ section[id],header[id],footer[id],.sec[id]{scroll-margin-top:90px}
 .rv-who{min-width:0;flex:1;line-height:1.3}
 .rv-who b{display:block;font-size:.92rem;color:#202124;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .rv-who small{font-size:.78rem;color:#70757a}
-.rv-all{text-align:center;margin-top:24px}
+.rv-all{display:flex;flex-wrap:wrap;justify-content:center;gap:10px 12px;margin-top:24px}
 .rv-all .btn{display:inline-flex;align-items:center;gap:8px;color:var(--ctext);border-color:color-mix(in oklab,var(--ctext) 40%,transparent)}
 .rv-all .btn:hover{background:color-mix(in oklab,var(--ctext) 10%,transparent);color:var(--ctext)}
 .rv-all .rv-g{width:18px;height:18px}

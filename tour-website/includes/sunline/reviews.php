@@ -151,6 +151,12 @@ function sl_google_g($cls = 'rv-g') {
         . '</svg>';
 }
 
+/** Google'ın müşteriye doğrudan yorum penceresi açan bağlantısı (İşletme Profili > Yorum isteme, 2026-12-28) */
+function sl_review_write_url() {
+    $u = trim((string)getSetting('google_review_url', ''));
+    return preg_match('#^https://#i', $u) ? $u : 'https://g.page/r/CVOph9-frBepEBM/review';
+}
+
 /**
  * Anasayfa yorum alanı. $padTop0: önceki bölüm düz (bantsız) ise üst boşluk kaldırılır.
  * Gösterilecek yorum yoksa hiçbir şey basmaz ve false döner.
@@ -221,9 +227,10 @@ function sl_render_reviews($sec, $padTop0 = false) {
         </article>
         <?php endforeach; ?>
       </div>
-      <?php if ($url !== '' && $linkLabel !== ''): ?>
-      <div class="rv-all"><a class="btn btn-ghost" href="<?= e($url) ?>" target="_blank" rel="noopener"><?= sl_google_g('rv-g') ?><?= e($linkLabel) ?></a></div>
-      <?php endif; ?>
+      <div class="rv-all">
+        <?php if ($url !== '' && $linkLabel !== ''): ?><a class="btn btn-ghost" href="<?= e($url) ?>" target="_blank" rel="noopener"><?= sl_google_g('rv-g') ?><?= e($linkLabel) ?></a><?php endif; ?>
+        <a class="btn btn-ghost rv-write" href="<?= e(sl_review_write_url()) ?>" target="_blank" rel="noopener"><i class="bi bi-pencil-square" aria-hidden="true"></i><?= sl_e('rv_write') ?></a>
+      </div>
     </div>
   </div>
 </section>
