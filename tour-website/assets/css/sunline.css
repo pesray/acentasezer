@@ -237,12 +237,13 @@ a{color:var(--acc-t,var(--accent));text-decoration:none}a:hover{color:var(--acc-
 /* blog tabloları telefonda ekrana sığsın, son sütun kesik kalmasın (Sezer, 2026-12-02):
    küçük yazı + dar hücre + dile göre heceleme; yine sığmayan olursa blog-detail.php'deki yana kaydırma devrede */
 @media(max-width:767.98px){
-  .sl-post .prose table{font-size:.8rem;line-height:1.4}
-  .sl-post .prose th,.sl-post .prose td{padding:.4rem;overflow-wrap:break-word;-webkit-hyphens:auto;hyphens:auto;vertical-align:top}
+  .sl-dest .prose table{display:block;overflow-x:auto;-webkit-overflow-scrolling:touch} /* bölge sayfaları: tablo sayfayı yana taşırmasın */
+  :is(.sl-post,.sl-dest) .prose table{font-size:.8rem;line-height:1.4}
+  :is(.sl-post,.sl-dest) :is(.prose th,.prose td){padding:.4rem;overflow-wrap:break-word;-webkit-hyphens:auto;hyphens:auto;vertical-align:top}
 }
 @media(max-width:374.98px){
-  .sl-post .prose table{font-size:.76rem;line-height:1.35}
-  .sl-post .prose th,.sl-post .prose td{padding:.35rem .3rem}
+  :is(.sl-post,.sl-dest) .prose table{font-size:.76rem;line-height:1.35}
+  :is(.sl-post,.sl-dest) :is(.prose th,.prose td){padding:.35rem .3rem}
 }
 .lead-in{font-size:1.12rem;color:var(--muted);line-height:1.7}
 .cta-band{background:linear-gradient(135deg,var(--card),var(--card2));border:1px solid color-mix(in oklab,var(--accent) 35%,transparent);border-radius:20px;padding:32px;display:flex;gap:20px;align-items:center;justify-content:space-between;flex-wrap:wrap;color:var(--ctext);box-shadow:0 20px 60px rgba(0,0,0,.25)}
