@@ -119,9 +119,9 @@
   });
 
   /* ------------------------------------------------------------------
-   * Hızlı fiyat formu (NEREDEN / NEREYE / YOLCU)
+   * Hızlı fiyat formu (NEREDEN / NEREYE / YOLCU: yetişkin + çocuk)
    * ------------------------------------------------------------------ */
-  var qFrom = $('#qFrom'), qTo = $('#qTo'), qPax = $('#qPax'), qBtn = $('#qBtn'), qNote = $('#qNote');
+  var qFrom = $('#qFrom'), qTo = $('#qTo'), qPax = $('#qPax'), qKids = $('#qKids'), qBtn = $('#qBtn'), qNote = $('#qNote');
   if (qFrom && qTo && qBtn) {
     var noteSpan = qNote ? $('span', qNote) : null;
     var noteText = noteSpan ? noteSpan.textContent : '';
@@ -138,13 +138,51 @@
     };
     qFrom.addEventListener('change', function () { pair(qFrom, qTo); });
     qTo.addEventListener('change', function () { pair(qTo, qFrom); });
+    // Yetişkin / çocuk sayaçları: toplam, en büyük aracın kapasitesini aşamaz
+    var qNum = function (el, def) { var n = el ? parseInt(el.textContent, 10) : NaN; return isNaN(n) ? def : n; };
+    var qPx = $('#qPx'), qPxB = $('#qPxB'), qPxP = $('#qPxP'), qW = null, qPR = null;
+    try { qW = JSON.parse(qPx.getAttribute('data-w')); qPR = new Intl.PluralRules(SL.lang || doc.documentElement.lang || 'en'); } catch (e) {}
+    var qWord = function (k, n) {
+      var w = (qW && qW[k]) || {};
+      return n + ' ' + ((qPR && w[qPR.select(n)]) || w.other || '');
+    };
+    var qSync = function () {
+      var a = qNum(qPax, 1), c = qNum(qKids, 0), tot = a + c;
+      if (qPx) {
+        $('#qPxT').textContent = qWord('a', a) + (c ? (SL.lang === 'ar' ? '، ' : ', ') + qWord('c', c) : '');
+        $('#qPxN').textContent = tot;
+      }
+      [qPax, qKids].forEach(function (o) {
+        if (!o) return;
+        var w = o.parentNode;
+        $('[data-q="-"]', w).disabled = qNum(o, 0) <= +w.getAttribute('data-min');
+        $('[data-q="+"]', w).disabled = tot >= +w.getAttribute('data-max');
+      });
+    };
+    [qPax, qKids].forEach(function (o) {
+      if (!o) return;
+      o.parentNode.addEventListener('click', function (e) {
+        var b = e.target.closest('button[data-q]');
+        if (!b || b.disabled) return;
+        o.textContent = qNum(o, 0) + (b.getAttribute('data-q') === '+' ? 1 : -1);
+        qSync();
+      });
+    });
+    qSync();
+    if (qPxB && qPxP) {
+      var qOpen = function (on) { qPxP.hidden = !on; qPxB.setAttribute('aria-expanded', on ? 'true' : 'false'); };
+      qPxB.addEventListener('click', function () { qOpen(qPxP.hidden); });
+      doc.addEventListener('click', function (e) { if (!qPxP.hidden && !qPx.contains(e.target)) qOpen(false); });
+      qPx.addEventListener('focusout', function (e) { if (e.relatedTarget && !qPx.contains(e.relatedTarget)) qOpen(false); });
+      qPx.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !qPxP.hidden) { qOpen(false); qPxB.focus(); } });
+    }
     qBtn.addEventListener('click', function () {
       var f = qFrom.value, t = qTo.value;
       if (!f || !t || f === t) { setNote(T('pick'), true); return; }
       if (f !== 'ayt' && t !== 'ayt') { setNote(T('pick_airport'), true); return; }
       setNote('');
       var arr = f === 'ayt';
-      openBooking(arr ? t : f, { pax: qPax ? parseInt(qPax.value, 10) || 1 : 1, trip: arr ? 'rt' : 'ow', dir: arr ? 'arr' : 'dep' });
+      openBooking(arr ? t : f, { pax: qNum(qPax, 1), kids: qNum(qKids, 0), trip: arr ? 'rt' : 'ow', dir: arr ? 'arr' : 'dep' });
     });
   }
 
@@ -311,7 +349,7 @@
     o = o || {};
     S = {
       id: String(destId), d: d, v: '', trip: o.trip === 'ow' ? 'ow' : 'rt', dir: o.dir === 'dep' ? 'dep' : 'arr',
-      step: 1, a: Math.max(1, parseInt(o.pax, 10) || 1), c: 0, s: 0, b: 0, pay: '', an: [], cn: [], a1auto: true, busy: false, done: false,
+      step: 1, a: Math.max(1, parseInt(o.pax, 10) || 1), c: Math.max(0, parseInt(o.kids, 10) || 0), s: 0, b: 0, pay: '', an: [], cn: [], a1auto: true, busy: false, done: false,
       t0: Date.now()
     };
     if (o.vehicle && d.p[o.vehicle] && SL.veh[o.vehicle]) S.v = String(o.vehicle);
