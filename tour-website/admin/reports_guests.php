@@ -3,12 +3,15 @@
  * Raporlar › Otel & Misafir — en çok transfer yapılan oteller, bölgeler ve en çok gelen misafirler (Sezer, 2027-01-01)
  *
  *  - Sayılan: bugüne kadarki transferler (Arrival + Depar + Ara). İptal, silinen ve ileri tarihli olanlar sayılmaz.
- *  - Otel: rezervasyondaki "OTEL — BÖLGE" yazısı. Aynı otelin farklı yazımları (İ/I, boşluk, "Hotel" eki) birleşir.
- *  - Bölge: otel yazısındaki bölge; yazmıyorsa aynı adlı otelin bölgesi, o da yoksa rezervasyonda seçilen bölge.
+ *  - Otel: rezervasyondaki "OTEL — BÖLGE" yazısı. Aynı otelin farklı yazımları (İ/I, boşluk, "Hotel" / "Resort" eki) ve
+ *    bölgesi farklı girilmiş kayıtları tek otelde birleşir (Sezer, 2027-01-02: "aynı otele geldiyse tek otel yaz").
+ *  - Bölge: otelin paneldeki bölgesi, yoksa rezervasyonlarda en çok yazılan; o da yoksa rezervasyonda seçilen bölge.
  *  - Ara transferde hem alınan hem bırakılan yer sayılır (bölge aynıysa bir kez).
  *  - Misafir: aynı müşteri kaydı ya da aynı telefon = tek misafir.
  *  - Geliş: aralarında 30 günden az olan transferler tek geliştir (gidiş + dönüş = 1 geliş).
- * Bu sayfa yalnız OKUR.
+ *  - Ciro (Sezer, 2027-01-01): Genel rapordaki hesabın aynısı (rp_is_hesap). Tahmini ciro = iş bedeli; net ciro = kendimiz
+ *    yaptığımız işin bedeli + dışarıya verilende pass. Para birimleri birbirine eklenmez. Ara transferin cirosu iki yerde de görünür.
+ * Bu sayfa rezervasyonlara yazmaz.
  */
 
 require_once __DIR__ . '/includes/auth.php';
@@ -35,8 +38,10 @@ function om_anahtar($s) {
     return preg_replace('/[^a-z0-9]+/', '', strtolower($s));
 }
 function om_otel_anahtar($ad) {
-    $a = om_anahtar(preg_replace('/\b(hotels?|otel)\b/iu', ' ', $ad));
-    return $a !== '' ? $a : om_anahtar($ad);
+    $a = om_anahtar(preg_replace('/\bresort\s*$/iu', '', trim(preg_replace('/\b(hotels?|otel)\b/iu', ' ', $ad))));
+    if ($a === '') $a = om_anahtar($ad);
+    $yazim = ['kimeresparkholidayvillaga' => 'kimerosparkholidayvillage', 'kimerosparkholidayvillaga' => 'kimerosparkholidayvillage']; // harf hataları
+    return $yazim[$a] ?? $a;
 }
 /** "OTEL — BÖLGE" → [otel, bölge]; otel yazılmamışsa otel '' */
 function om_ayir($s) {
@@ -49,6 +54,10 @@ function om_ayir($s) {
     }
     if (preg_match('/^[\d\s.\-]*$/', $ad)) $ad = ''; // boş ya da anlamsız rakam
     return [$ad, $bolge];
+}
+/** "MANAVGAT — MERKEZ", "SİDE KONUM — SİDE" gibi yalnız bölge yazılmış, otel yok */
+function om_yalniz_bolge($ad, $bolge) {
+    return $bolge !== '' && om_anahtar(trim(preg_replace('/\s+(MERKEZ|KONUM)$/iu', '', $ad))) === om_anahtar($bolge);
 }
 /** Bölge adının ekrandaki yazımı: sitedeki bölge adı, yoksa "İncekum" gibi */
 function om_bolge_ad($s) {
@@ -122,16 +131,55 @@ foreach ($db->query("SELECT title FROM destinations")->fetchAll(PDO::FETCH_COLUM
 $otelBolge = []; // otel anahtarı => [bölge => kaç kez]
 foreach ($db->query("SELECT name, address FROM hotels WHERE COALESCE(address, '') <> ''")->fetchAll(PDO::FETCH_ASSOC) as $o) {
     list($ad, $b) = om_ayir($o['name'] . ' — ' . $o['address']);
-    if ($ad !== '' && $b !== '') $otelBolge[om_otel_anahtar($ad)][om_bolge_ad($b)] = 1;
+    // Panel listesi rezervasyondaki yazımdan önce gelir
+    if ($ad !== '' && $b !== '' && !om_yalniz_bolge($ad, $b)) $otelBolge[om_otel_anahtar($ad)][om_bolge_ad($b)] = 100000;
 }
 foreach ($isler as $r) {
     foreach ([$r['yer1'], $r['yer2']] as $y) {
         list($ad, $b) = om_ayir($y);
-        if ($ad === '' || $b === '') continue;
+        if ($ad === '' || $b === '' || om_yalniz_bolge($ad, $b)) continue;
         $k = om_otel_anahtar($ad);
         $b = om_bolge_ad($b);
         $otelBolge[$k][$b] = ($otelBolge[$k][$b] ?? 0) + 1;
     }
+}
+
+/* ------------------------------------------------------------------ */
+/*  Ciro: Genel raporla aynı satırlar ve aynı hesap, rezervasyon no ile  */
+/* ------------------------------------------------------------------ */
+$ciroSatir = array_values(array_filter(rp_satirlar($db, $from, $to, $tur), function ($r) use ($bugunYazi) { return (string)$r['tarih'] <= $bugunYazi; }));
+$kurGerekli = rp_kur_gerekli($ciroSatir);
+$kur = $kurGerekli ? rp_kurlar() : null;
+if ($kurGerekli) rp_kur_gecmis_hazirla($db, rp_kur_gecmis_tarihler($ciroSatir));
+$ciroIs = []; // rezervasyon no => rp_is_hesap sonucu
+$kurYokN = 0;
+foreach ($ciroSatir as $r) {
+    $k = rp_kategori($r);
+    if ($k === 'iptal') continue;
+    $x = rp_is_hesap($r, $k, $kur);
+    if ($x['kurYok']) $kurYokN++;
+    $ciroIs[($r['tip'] === 'ara' ? 'a' : 'b') . $r['booking_number']] = $x;
+}
+unset($ciroSatir);
+/** İşin cirosunu otel / bölge satırına ekler */
+function om_ciro_ekle(&$hedef, $x) {
+    if (!$x) return;
+    foreach (['tahmini', 'net'] as $alan) {
+        if ($x[$alan]) $hedef[$alan][$x[$alan][0]] = ($hedef[$alan][$x[$alan][0]] ?? 0.0) + $x[$alan][1];
+    }
+}
+/** "1.500 € · 30.000 ₺" */
+function om_ciro_yazi($tutarlar) {
+    $t = array_filter($tutarlar, function ($v) { return abs($v) >= 0.005; });
+    $p = [];
+    foreach (rp_sirala_anahtar(array_keys($t)) as $pb) $p[] = rp_para($t[$pb], $pb);
+    return $p ? implode(' · ', $p) : '—';
+}
+/** Sütun sıralaması için yaklaşık ₺ karşılığı (ekranda görünmez) */
+function om_ciro_sira($tutarlar, $kurlar) {
+    $t = 0.0;
+    foreach ($tutarlar as $pb => $v) $t += $v * (float)($kurlar['kur'][$pb] ?? 1);
+    return number_format($t, 2, '.', '');
 }
 
 /* ------------------------------------------------------------------ */
@@ -167,6 +215,7 @@ foreach ($isler as $r) {
     $m = $bul($r['mk']);
     $yolcu = (int)$r['yolcu'];
     $yolcuT += $yolcu;
+    $ciro = $ciroIs[($r['tip'] === 'ara' ? 'a' : 'b') . $r['no']] ?? null;
     if (!isset($misafir[$m])) $misafir[$m] = ['ad' => [], 'tel' => '', 'gelis' => 0, 'n' => 0, 'bolge' => [], 'otel' => [], 'son' => null, 'donusBekler' => false, 'gBolge' => []];
     $g = &$misafir[$m];
 
@@ -187,17 +236,19 @@ foreach ($isler as $r) {
     foreach ($yerler as $y) {
         list($ad, $b) = om_ayir($y);
         $ok = $ad !== '' ? om_otel_anahtar($ad) : '';
-        if ($b !== '') $b = om_bolge_ad($b);
+        if (om_yalniz_bolge($ad, $b)) { $b = om_bolge_ad($b); $ok = 'bolge ' . om_anahtar($b); }
         elseif ($ok !== '' && isset($otelBolge[$ok])) $b = om_en_sik($otelBolge[$ok]);
+        elseif ($b !== '') $b = om_bolge_ad($b);
         elseif (trim((string)$r['secilen']) !== '') $b = trim(preg_replace('/\s+transfer$/iu', '', $r['secilen']));
         if ($b !== '') $isBolge[$b] = true;
         if ($ok === '') continue;
-        $isOtel[$ok . '|' . $b] = [$ad, $b];
+        $isOtel[$ok] = [$ad, $b];
     }
     if (!$isOtel) $otelsiz++;
     if (!$isBolge) $bolgesiz++;
     foreach ($isOtel as $k => $o) {
-        if (!isset($otel[$k])) $otel[$k] = ['ad' => [], 'bolge' => $o[1], 'n' => 0, 'yolcu' => 0, 'misafir' => [], 'son' => ''];
+        if (!isset($otel[$k])) $otel[$k] = ['ad' => [], 'bolge' => $o[1], 'n' => 0, 'yolcu' => 0, 'misafir' => [], 'son' => '', 'tahmini' => [], 'net' => []];
+        om_ciro_ekle($otel[$k], $ciro);
         $otel[$k]['ad'][$o[0]] = ($otel[$k]['ad'][$o[0]] ?? 0) + 1;
         $otel[$k]['n']++;
         $otel[$k]['yolcu'] += $yolcu;
@@ -206,7 +257,8 @@ foreach ($isler as $r) {
         $g['otel'][$k] = ($g['otel'][$k] ?? 0) + 1;
     }
     foreach ($isBolge as $b => $_) {
-        if (!isset($bolge[$b])) $bolge[$b] = ['n' => 0, 'yolcu' => 0, 'misafir' => [], 'otel' => [], 'son' => ''];
+        if (!isset($bolge[$b])) $bolge[$b] = ['n' => 0, 'yolcu' => 0, 'misafir' => [], 'otel' => [], 'son' => '', 'tahmini' => [], 'net' => []];
+        om_ciro_ekle($bolge[$b], $ciro);
         $bolge[$b]['n']++;
         $bolge[$b]['yolcu'] += $yolcu;
         $bolge[$b]['misafir'][$m] = true;
@@ -218,9 +270,7 @@ foreach ($isler as $r) {
 }
 foreach ($otel as $k => $o) {
     $ad = om_en_sik($o['ad']);
-    // "MANAVGAT — MERKEZ", "SİDE KONUM — SİDE" gibi yalnız bölge yazılmış kayıtlar otel değildir
-    $yalniz = trim(preg_replace('/\s+(MERKEZ|KONUM)$/iu', '', $ad));
-    $otel[$k]['ad'] = om_anahtar($yalniz) === om_anahtar($o['bolge']) ? $o['bolge'] . ' (otel yazılmamış)' : $ad;
+    $otel[$k]['ad'] = strpos((string)$k, 'bolge ') === 0 ? $o['bolge'] . ' (otel yazılmamış)' : $ad;
 }
 $tekrar = 0;
 foreach ($misafir as $k => $g) {
@@ -246,18 +296,28 @@ if (($_GET['export'] ?? '') === 'csv') {
         $v = (string)$v;
         return preg_match('/^[=+\-@\t\r]/', $v) ? "'" . $v : $v;
     };
+    $csvPb = []; // tablolarda geçen para birimleri
+    foreach ($bolge + $otel as $o) foreach ($o['tahmini'] + $o['net'] as $pb => $_) $csvPb[$pb] = true;
+    $csvPb = rp_sirala_anahtar(array_keys($csvPb));
+    $ciroBas = [];
+    foreach ($csvPb as $pb) { $ciroBas[] = 'Tahmini ciro ' . $pb; $ciroBas[] = 'Net ciro ' . $pb; }
+    $ciroSut = function ($o) use ($csvPb) {
+        $s = [];
+        foreach ($csvPb as $pb) foreach (['tahmini', 'net'] as $alan) $s[] = isset($o[$alan][$pb]) ? number_format($o[$alan][$pb], 2, ',', '') : '';
+        return $s;
+    };
     header('Content-Type: text/csv; charset=utf-8');
     header('Content-Disposition: attachment; filename="otel_misafir_' . ($from ?? 'tumu') . '_' . ($to ?? 'tumu') . '.csv"');
     header('Cache-Control: no-store');
     $out = fopen('php://output', 'w');
     fwrite($out, "\xEF\xBB\xBF");
     fputcsv($out, ['OTELLER'], ';');
-    fputcsv($out, ['Otel', 'Bölge', 'Transfer', 'Yolcu', 'Misafir', 'Son transfer'], ';');
-    foreach ($otel as $o) fputcsv($out, [$guvenli($o['ad']), $guvenli($o['bolge']), $o['n'], $o['yolcu'], count($o['misafir']), om_tarih($o['son'])], ';');
+    fputcsv($out, array_merge(['Otel', 'Bölge', 'Transfer', 'Yolcu', 'Misafir', 'Son transfer'], $ciroBas), ';');
+    foreach ($otel as $o) fputcsv($out, array_merge([$guvenli($o['ad']), $guvenli($o['bolge']), $o['n'], $o['yolcu'], count($o['misafir']), om_tarih($o['son'])], $ciroSut($o)), ';');
     fputcsv($out, [''], ';');
     fputcsv($out, ['BÖLGELER'], ';');
-    fputcsv($out, ['Bölge', 'Transfer', 'Yolcu', 'Misafir', 'Otel', 'Son transfer'], ';');
-    foreach ($bolge as $b => $o) fputcsv($out, [$guvenli($b), $o['n'], $o['yolcu'], count($o['misafir']), count($o['otel']), om_tarih($o['son'])], ';');
+    fputcsv($out, array_merge(['Bölge', 'Transfer', 'Yolcu', 'Misafir', 'Otel', 'Son transfer'], $ciroBas), ';');
+    foreach ($bolge as $b => $o) fputcsv($out, array_merge([$guvenli($b), $o['n'], $o['yolcu'], count($o['misafir']), count($o['otel']), om_tarih($o['son'])], $ciroSut($o)), ';');
     fputcsv($out, [''], ';');
     fputcsv($out, ['MİSAFİRLER'], ';');
     fputcsv($out, ['Misafir', 'Telefon', 'Geliş', 'Transfer', 'Bölgeler', 'Oteller', 'Son transfer'], ';');
@@ -278,18 +338,20 @@ function om_siralama($satirlar) {
         echo '<li tabindex="0" data-ipucu="' . e($s['ipucu']) . '"><span class="om-no">' . ($i + 1) . '</span>'
            . '<div class="om-govde"><div class="om-ust"><span class="om-ad">' . e($s['ad']) . ($s['alt'] !== '' ? ' <small>' . e($s['alt']) . '</small>' : '') . '</span>'
            . '<b>' . e(om_sayi($s['n'])) . '</b></div>'
-           . '<div class="om-ray"><div class="rp-r-mavi" style="width:' . number_format($s['n'] / $enCok * 100, 2, '.', '') . '%"></div></div></div></li>';
+           . '<div class="om-ray"><div class="rp-r-mavi" style="width:' . number_format($s['n'] / $enCok * 100, 2, '.', '') . '%"></div></div>'
+           . '<div class="om-ciro">Net ciro <b>' . e($s['ciro']) . '</b></div></div></li>';
     }
     echo '</ol>';
 }
 $ipucu = function ($ad, $o) use ($toplam) {
     return $ad . "\n" . om_sayi($o['n']) . ' transfer · %' . number_format($o['n'] * 100 / max(1, $toplam), 1, ',', '') . "\n"
-         . om_sayi($o['yolcu']) . ' yolcu · ' . om_sayi(count($o['misafir'])) . " misafir\nSon transfer " . om_tarih($o['son']);
+         . om_sayi($o['yolcu']) . ' yolcu · ' . om_sayi(count($o['misafir'])) . " misafir\nTahmini ciro " . om_ciro_yazi($o['tahmini']) . "\nNet ciro " . om_ciro_yazi($o['net']) . "\nSon transfer " . om_tarih($o['son']);
 };
+$siraKur = $kur ?: rp_kurlar(); // yalnız ciro sütunlarının sıralaması için
 $ilkOtel = [];
-foreach (array_slice($otel, 0, 10, true) as $o) $ilkOtel[] = ['ad' => $o['ad'], 'alt' => $o['bolge'], 'n' => $o['n'], 'ipucu' => $ipucu($o['ad'], $o)];
+foreach (array_slice($otel, 0, 10, true) as $o) $ilkOtel[] = ['ad' => $o['ad'], 'alt' => $o['bolge'], 'n' => $o['n'], 'ciro' => om_ciro_yazi($o['net']), 'ipucu' => $ipucu($o['ad'], $o)];
 $ilkBolge = [];
-foreach (array_slice($bolge, 0, 10, true) as $b => $o) $ilkBolge[] = ['ad' => (string)$b, 'alt' => count($o['otel']) . ' otel', 'n' => $o['n'], 'ipucu' => $ipucu((string)$b, $o)];
+foreach (array_slice($bolge, 0, 10, true) as $b => $o) $ilkBolge[] = ['ad' => (string)$b, 'alt' => count($o['otel']) . ' otel', 'n' => $o['n'], 'ciro' => om_ciro_yazi($o['net']), 'ipucu' => $ipucu((string)$b, $o)];
 
 $pageTitle = 'Raporlar › Otel & Misafir';
 require_once __DIR__ . '/includes/header.php';
@@ -308,6 +370,8 @@ rp_ust('misafir');
     .om-ust b { font-variant-numeric: tabular-nums; }
     .om-ray { height: 8px; border-radius: 4px; background: var(--hover-bg); margin-top: .25rem; overflow: hidden; }
     .om-ray > div { height: 100%; border-radius: 4px; }
+    .om-ciro { font-size: .78rem; color: var(--text-muted); margin-top: .2rem; font-variant-numeric: tabular-nums; }
+    .om-ciro b { color: var(--text-base); font-weight: 600; }
     .om-tum { margin-top: 1rem; }
     .om-cip { display: inline-block; border: 1px solid var(--bs-border-color); border-radius: 999px; padding: .05rem .55rem; margin: .1rem .25rem .1rem 0; font-size: .8rem; }
     .om-alt { display: block; font-size: .75rem; color: var(--text-muted); font-weight: 400; }
@@ -378,27 +442,28 @@ rp_ust('misafir');
     </div>
     <div class="om-tum" id="omOteller" hidden>
         <table class="table table-hover rp-table om-tablo mb-0 w-100" data-sira="2,3">
-            <thead class="table-light"><tr><th>Otel</th><th>Bölge</th><th class="text-end">Transfer</th><th class="text-end">Yolcu</th><th class="text-end">Misafir</th><th>Son transfer</th></tr></thead>
+            <thead class="table-light"><tr><th>Otel</th><th>Bölge</th><th class="text-end">Transfer</th><th class="text-end">Yolcu</th><th class="text-end">Misafir</th><th class="text-end">Tahmini ciro</th><th class="text-end">Net ciro</th><th>Son transfer</th></tr></thead>
             <tbody>
             <?php foreach ($otel as $o): ?>
-            <tr><td class="fw-semibold"><?= e($o['ad']) ?></td><td><?= e($o['bolge'] !== '' ? $o['bolge'] : '—') ?></td><td class="text-end fw-bold"><?= (int)$o['n'] ?></td><td class="text-end"><?= (int)$o['yolcu'] ?></td><td class="text-end"><?= count($o['misafir']) ?></td><td data-order="<?= e($o['son']) ?>"><?= e(om_tarih($o['son'])) ?></td></tr>
+            <tr><td class="fw-semibold"><?= e($o['ad']) ?></td><td><?= e($o['bolge'] !== '' ? $o['bolge'] : '—') ?></td><td class="text-end fw-bold"><?= (int)$o['n'] ?></td><td class="text-end"><?= (int)$o['yolcu'] ?></td><td class="text-end"><?= count($o['misafir']) ?></td><td class="text-end om-genis" data-order="<?= om_ciro_sira($o['tahmini'], $siraKur) ?>"><?= e(om_ciro_yazi($o['tahmini'])) ?></td><td class="text-end om-genis rp-col-gercek" data-order="<?= om_ciro_sira($o['net'], $siraKur) ?>"><?= e(om_ciro_yazi($o['net'])) ?></td><td data-order="<?= e($o['son']) ?>"><?= e(om_tarih($o['son'])) ?></td></tr>
             <?php endforeach; ?>
             </tbody>
         </table>
     </div>
     <div class="om-tum" id="omBolgeler" hidden>
         <table class="table table-hover rp-table om-tablo mb-0 w-100" data-sira="1,2">
-            <thead class="table-light"><tr><th>Bölge</th><th class="text-end">Transfer</th><th class="text-end">Yolcu</th><th class="text-end">Misafir</th><th class="text-end">Otel</th><th>Son transfer</th></tr></thead>
+            <thead class="table-light"><tr><th>Bölge</th><th class="text-end">Transfer</th><th class="text-end">Yolcu</th><th class="text-end">Misafir</th><th class="text-end">Otel</th><th class="text-end">Tahmini ciro</th><th class="text-end">Net ciro</th><th>Son transfer</th></tr></thead>
             <tbody>
             <?php foreach ($bolge as $b => $o): ?>
-            <tr><td class="fw-semibold"><?= e($b) ?></td><td class="text-end fw-bold"><?= (int)$o['n'] ?></td><td class="text-end"><?= (int)$o['yolcu'] ?></td><td class="text-end"><?= count($o['misafir']) ?></td><td class="text-end"><?= count($o['otel']) ?></td><td data-order="<?= e($o['son']) ?>"><?= e(om_tarih($o['son'])) ?></td></tr>
+            <tr><td class="fw-semibold"><?= e($b) ?></td><td class="text-end fw-bold"><?= (int)$o['n'] ?></td><td class="text-end"><?= (int)$o['yolcu'] ?></td><td class="text-end"><?= count($o['misafir']) ?></td><td class="text-end"><?= count($o['otel']) ?></td><td class="text-end om-genis" data-order="<?= om_ciro_sira($o['tahmini'], $siraKur) ?>"><?= e(om_ciro_yazi($o['tahmini'])) ?></td><td class="text-end om-genis rp-col-gercek" data-order="<?= om_ciro_sira($o['net'], $siraKur) ?>"><?= e(om_ciro_yazi($o['net'])) ?></td><td data-order="<?= e($o['son']) ?>"><?= e(om_tarih($o['son'])) ?></td></tr>
             <?php endforeach; ?>
             </tbody>
         </table>
     </div>
-    <div class="rp-note mt-3">Ara transferde alınan ve bırakılan yer ayrı ayrı sayılır. İptal edilenler sayılmaz.<?php
+    <div class="rp-note mt-3">Tahmini ciro = işlerin bedeli. Net ciro = kendimiz yaptıklarımız + dışarıya verilenlerde bize kalan (pass); henüz "iş yapıldı" denmeyen işler net ciroya girmez. Para birimleri birbirine eklenmez. Ara transferde alınan ve bırakılan yer ayrı ayrı sayılır, cirosu ikisinde de görünür. İptal edilenler sayılmaz.<?php
         if ($ileri) echo ' İleri tarihli ' . (int)$ileri . ' transfer sayılmadı.';
         if ($otelsiz) echo ' ' . (int)$otelsiz . ' transferde otel yazılmamış.';
+        if ($kurYokN) echo ' ' . (int)$kurYokN . ' işte döviz kuru alınamadı, net ciroya eklenmedi.';
         if ($bolgesiz) echo ' ' . (int)$bolgesiz . ' transferin bölgesi bulunamadı.'; ?></div>
 </div></div>
 <?php endif; ?>
