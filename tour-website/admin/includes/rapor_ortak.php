@@ -1,6 +1,6 @@
 <?php
 /**
- * Raporlar — ortak parçalar (reports.php + reports_drivers.php + reports_expenses.php)
+ * Raporlar — ortak parçalar (reports.php + reports_drivers.php + reports_expenses.php + reports_guests.php)
  * Filtreler, veri sorgusu (yalnız okuma), biçimlendirme, sayfa üstü, stil ve JS.
  *
  * Kurallar (Sezer, 2026-11-21):
@@ -1032,8 +1032,15 @@ function rp_ust($aktif, $soforler = null, $soforSecili = '') {
         'genel' => ['reports.php', 'bi-bar-chart-line', 'Genel rapor'],
         'sofor' => ['reports_drivers.php', 'bi-person-badge', 'Şoförler'],
         'gider' => ['reports_expenses.php', 'bi-wallet2', 'Giderler'],
+        'misafir' => ['reports_guests.php', 'bi-people', 'Otel & Misafir'],
     ];
     $gider = $aktif === 'gider'; // Giderler sekmesi: transfer türü seçilmez, CSV = gider listesi
+    // Otel & Misafir'in varsayılan dönemi "Tüm zamanlar", diğerlerinin "Bu ay": dönem seçilmediyse sekme kendi varsayılanıyla açılsın
+    $sekmeQs = function ($k) use ($aktif, $donem) {
+        global $rpDonemVerilmedi;
+        $varsayilan = $aktif === 'misafir' ? !empty($rpDonemVerilmedi) : $donem === 'bu_ay';
+        return rp_filtre_qs($varsayilan && ($aktif === 'misafir') !== ($k === 'misafir') ? ['donem' => null] : []);
+    };
     $csvQs = rp_filtre_qs($soforSecili !== '' ? ['sofor' => $soforSecili] : []);
     ?>
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
@@ -1053,7 +1060,7 @@ function rp_ust($aktif, $soforler = null, $soforSecili = '') {
 <ul class="nav nav-tabs rp-tabs mb-3">
     <?php foreach ($sekmeler as $k => $s): ?>
     <li class="nav-item">
-        <a class="nav-link <?= $aktif === $k ? 'active' : '' ?>" href="<?= e($s[0]) ?>?<?= e(rp_filtre_qs()) ?>"<?= $aktif === $k ? ' aria-current="page"' : '' ?>>
+        <a class="nav-link <?= $aktif === $k ? 'active' : '' ?>" href="<?= e($s[0]) ?>?<?= e($sekmeQs($k)) ?>"<?= $aktif === $k ? ' aria-current="page"' : '' ?>>
             <i class="bi <?= $s[1] ?> me-1"></i><?= e($s[2]) ?>
         </a>
     </li>
